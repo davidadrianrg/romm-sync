@@ -126,6 +126,8 @@ jobs:
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           name: ${{ steps.version.outputs.tag }}
+          # Prerelease mientras la versión no sea estable (quitar al llegar a 1.0)
+          prerelease: true
           body: |
             **RomM Sync** – cross-platform build generated automatically
 
