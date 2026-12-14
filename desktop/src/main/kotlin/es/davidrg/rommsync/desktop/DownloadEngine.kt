@@ -1,6 +1,9 @@
 package es.davidrg.rommsync.desktop
 
+import es.davidrg.rommsync.core.download.DownloadHashes
 import es.davidrg.rommsync.core.download.PathMapper
+import es.davidrg.rommsync.core.download.extractZipStreamToDir
+import es.davidrg.rommsync.core.download.streamBodyToDisk
 import es.davidrg.rommsync.core.i18n.tr
 import es.davidrg.rommsync.core.remote.RomMApiService
 import es.davidrg.rommsync.core.remote.dto.RomDto
@@ -8,8 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
-import java.util.zip.ZipInputStream
+import kotlinx.coroutines.isActive
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -75,7 +77,10 @@ class DownloadEngine(
         // ¿Zip en streaming? (multi-fichero: sin Content-Length)
         val isZipStream = body.contentLength() == -1L
         if (isZipStream) {
-            val created = extractZipStream(body, targetDir, job, onProgress)
+            val created = extractZipStreamToDir(body, targetDir) { read, speed ->
+                if (job?.isActive == false) throw CancellationException("Descarga cancelada")
+                onProgress(Progress(read, -1L, speed))
+            }
             registerInLibrary(rom, targetDir)
             return@withContext Result(tr("download.done_extracted", rom.name, created.size))
         }
@@ -90,11 +95,12 @@ class DownloadEngine(
         // En 206 Content-Length es lo que QUEDA, no el total.
         val total = if (resumed) existing + body.contentLength() else body.contentLength()
         val baseBytes = if (resumed) existing else 0L
-        val counting = CountingInputStream(body.byteStream(), baseBytes) { read, speed ->
+        streamBodyToDisk(body, target, total, baseBytes, digest = null) { downloaded, _, speed, _ ->
+            // La corrutina se cancela desde fuera (Job.cancel) y OkHttp corta
+            // la lectura; el parcial queda en disco para reanudar.
             if (job?.isActive == false) throw CancellationException("Descarga cancelada")
-            onProgress(Progress(read, total, speed))
+            onProgress(Progress(downloaded, total, speed))
         }
-        FileOutputStream(target, resumed).use { out -> counting.copyTo(out) }
 
         // Verificación de integridad contra el hash del servidor (mismo
         // criterio que Android: algoritmo por longitud hex; desconocida = skip).
@@ -115,21 +121,9 @@ class DownloadEngine(
      */
     private fun verifyHash(rom: RomDto, target: File): String? {
         val expected = rom.files.firstOrNull()?.hash?.takeIf { it.isNotBlank() } ?: return null
-        val algo = when (expected.length) {
-            32 -> "MD5"
-            40 -> "SHA-1"
-            64 -> "SHA-256"
-            else -> return null // algoritmo desconocido: no verificar, no fallar
-        }
-        val actual = runCatching {
-            java.security.MessageDigest.getInstance(algo).let { md ->
-                java.security.DigestInputStream(target.inputStream(), md).use { dis ->
-                    val buf = ByteArray(64 * 1024)
-                    while (dis.read(buf) >= 0) { /* consume */ }
-                }
-                md.digest().joinToString("") { "%02x".format(it) }
-            }
-        }.getOrNull() ?: return null
+        // Algoritmo desconocido → no verificar, no fallar
+        val algo = DownloadHashes.detectAlgorithm(expected) ?: return null
+        val actual = runCatching { DownloadHashes.computeFileHash(target, algo) }.getOrNull() ?: return null
         return if (!actual.equals(expected, ignoreCase = true)) {
             tr("download.hash_mismatch", expected.take(8), actual.take(8))
         } else {
@@ -151,86 +145,5 @@ class DownloadEngine(
                 excludedFromSync = (rom.platformSlug ?: "").lowercase() in manualOnly,
             ),
         )
-    }
-
-    private fun extractZipStream(
-        body: okhttp3.ResponseBody,
-        targetDir: File,
-        job: Job?,
-        onProgress: (Progress) -> Unit,
-    ): List<File> {
-        val createdFiles = mutableListOf<File>()
-        val counting = CountingInputStream(body.byteStream(), 0L) { read, speed ->
-            if (job?.isActive == false) throw CancellationException("Descarga cancelada")
-            onProgress(Progress(read, -1L, speed))
-        }
-        try {
-            ZipInputStream(counting).use { zipIn ->
-                var entry = zipIn.nextEntry
-                while (entry != null) {
-                    val outFile = File(targetDir, entry.name)
-                    if (!outFile.canonicalPath.startsWith(targetDir.canonicalPath)) {
-                        zipIn.closeEntry(); entry = zipIn.nextEntry; continue
-                    }
-                    if (entry.isDirectory) {
-                        outFile.mkdirs()
-                    } else {
-                        outFile.parentFile?.mkdirs()
-                        FileOutputStream(outFile).use { out -> zipIn.copyTo(out) }
-                        createdFiles.add(outFile)
-                    }
-                    zipIn.closeEntry()
-                    entry = zipIn.nextEntry
-                }
-            }
-        } catch (e: Exception) {
-            createdFiles.forEach { if (it.exists()) it.delete() }
-            throw e
-        }
-        return createdFiles
-    }
-}
-
-/**
- * InputStream que cuenta bytes leídos y notifica progreso con velocidad EMA
- * (misma suavización que el DownloadWorker de Android para que el número no
- * oscile con las ráfagas de TCP/writeback de disco).
- */
-private class CountingInputStream(
-    private val delegate: java.io.InputStream,
-    /** Bytes ya en disco (reanudación): el contador arranca desde aquí. */
-    private val baseBytes: Long,
-    private val onReport: (bytesRead: Long, speed: Long) -> Unit,
-) : java.io.FilterInputStream(delegate) {
-
-    private var count = baseBytes
-    private var emaBps = 0.0
-    private var lastReport = baseBytes
-    private var lastReportAt = System.currentTimeMillis()
-
-    override fun read(): Int {
-        val b = delegate.read()
-        if (b >= 0) tally(1)
-        return b
-    }
-
-    override fun read(b: ByteArray, off: Int, len: Int): Int {
-        val n = delegate.read(b, off, len)
-        if (n > 0) tally(n.toLong())
-        return n
-    }
-
-    private fun tally(n: Long) {
-        count += n
-        val now = System.currentTimeMillis()
-        val elapsed = now - lastReportAt
-        if (elapsed >= 500) {
-            val windowBps = (count - lastReport) * 1000.0 / elapsed
-            // EMA con alfa de la ventana: ~2s de memoria
-            emaBps = if (emaBps == 0.0) windowBps else emaBps * 0.75 + windowBps * 0.25
-            lastReport = count
-            lastReportAt = now
-            onReport(count, emaBps.toLong())
-        }
     }
 }

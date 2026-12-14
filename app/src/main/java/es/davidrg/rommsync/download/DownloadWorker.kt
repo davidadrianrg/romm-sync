@@ -18,7 +18,10 @@ import es.davidrg.rommsync.data.local.entity.DownloadedRomEntity
 import es.davidrg.rommsync.core.i18n.tr
 import es.davidrg.rommsync.core.remote.NetworkModule
 import es.davidrg.rommsync.core.remote.RomMApiService
+import es.davidrg.rommsync.core.download.DownloadHashes
 import es.davidrg.rommsync.core.download.PathMapper
+import es.davidrg.rommsync.core.download.extractZipStreamToDir
+import es.davidrg.rommsync.core.download.streamBodyToDisk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -28,7 +31,6 @@ import retrofit2.HttpException
 import java.io.File
 import java.io.IOException
 import java.util.Locale
-import java.util.zip.ZipInputStream
 
 /**
  * WorkManager CoroutineWorker that downloads a single ROM from the RomM server.
@@ -268,7 +270,7 @@ class DownloadWorker(
                 contentLength <= 0L && response.code() == 200 -> {
                     // mod_zip: Content-Length = -1, stream comprimido al vuelo
                     reportProgress(0, true, romId, romName, fileName, platformSlug)
-                    extractZipStream(response.body()!!, romsRootPath, platformSlug)
+                    extractZipStreamToDir(response.body()!!, PathMapper.getPlatformDir(romsRootPath, platformSlug))
                     wasZipStream = true
                 }
                 else -> {
@@ -284,15 +286,22 @@ class DownloadWorker(
                     // completa desde cero (200). En resume (206) el digest no
                     // vio los primeros bytes: se cae a la verificación clásica.
                     if (expectedHash != null && !isPartialResponse) {
-                        val algo = detectHashAlgorithm(expectedHash)
+                        val algo = DownloadHashes.detectAlgorithm(expectedHash)
                         if (algo != null) {
                             incrementalDigest = java.security.MessageDigest.getInstance(algo)
                             incrementalBytes = 0L
                         }
                     }
-                    streamToDisk(body, targetFile, totalBytes, offset,
-                        romId, romName, fileName, platformSlug,
-                        digest = incrementalDigest)
+                    streamBodyToDisk(
+                        body, targetFile, totalBytes, offset, digest = incrementalDigest,
+                    ) { downloaded, total, speed, percent ->
+                        reportProgress(
+                            percent, false, romId, romName, fileName, platformSlug,
+                            downloadedBytes = downloaded,
+                            totalBytes = total,
+                            speedBps = speed,
+                        )
+                    }
                 }
             }
 
@@ -310,13 +319,13 @@ class DownloadWorker(
             // realidad se extrajo correctamente (bug de los ROMs multi-archivo:
             // PS1 multidisco, cue+bin, Switch con traducción…).
             if (expectedHash != null && !wasZipStream) {
-                val hashAlgo = detectHashAlgorithm(expectedHash)
+                val hashAlgo = DownloadHashes.detectAlgorithm(expectedHash)
                 if (hashAlgo != null) {
                     // Con digest incremental el hash ya está calculado (se
                     // alimentó durante la descarga): cero relectura. Sin él
                     // (resume 206), se calcula releyendo el fichero.
                     val localHash = if (incrementalDigest != null) {
-                        incrementalDigest!!.digest().joinToString("") { "%02x".format(it) }
+                        DownloadHashes.hex(incrementalDigest!!.digest())
                     } else {
                         reportProgress(
                             progress = 100, indeterminate = true,
@@ -326,7 +335,7 @@ class DownloadWorker(
                             progressText = tr("android.downloads.verifying_integrity"),
                         )
                         withContext(Dispatchers.IO) {
-                            computeFileHash(targetFile, hashAlgo)
+                            DownloadHashes.computeFileHash(targetFile, hashAlgo)
                         }
                     }
                     if (!localHash.equals(expectedHash, ignoreCase = true)) {
@@ -513,31 +522,6 @@ class DownloadWorker(
     private enum class SpaceCheck { OK, LOW_SPACE, NO_STORAGE }
 
     /**
-     * Detecta el algoritmo por la longitud del hash (MD5=32, SHA-1=40,
-     * SHA-256=64 hex chars). RomM usa MD5 o SHA-1 según su config.
-     */
-    private fun detectHashAlgorithm(hash: String): String? = when (hash.length) {
-        32 -> "MD5"
-        40 -> "SHA-1"
-        64 -> "SHA-256"
-        else -> null
-    }
-
-    /** Hash del fichero completo con el algoritmo dado, en hex minúsculas. */
-    private fun computeFileHash(file: File, algorithm: String): String {
-        val digest = java.security.MessageDigest.getInstance(algorithm)
-        file.inputStream().use { input ->
-            val buf = ByteArray(BUFFER_SIZE)
-            while (true) {
-                val read = input.read(buf)
-                if (read < 0) break
-                digest.update(buf, 0, read)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
-
-    /**
      * Comprueba el espacio disponible en el volumen que contiene [dir].
      *
      * @param neededBytes bytes requeridos; si es negativo solo comprueba que
@@ -579,157 +563,6 @@ class DownloadWorker(
             val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE)
                 as NotificationManager
             manager.createNotificationChannel(channel)
-        }
-    }
-
-    /**
-     * Streams a response body directly to disk, reporting byte-level progress.
-     *
-     * When [offset] > 0 (resume mode), the file is opened in **append** mode
-     * and the offset is added to the byte count when computing progress so the
-     * progress bar reflects the whole file, not just the resumed chunk.
-     *
-     * Progress reporting includes downloaded/total bytes and transfer speed,
-     * shown both in the UI (WorkInfo.progress) and the foreground notification.
-     *
-     * On failure the partial file is **kept** in every mode so the next
-     * attempt resumes from the largest offset reached.
-     */
-    private suspend fun streamToDisk(
-        body: ResponseBody,
-        targetFile: File,
-        totalBytes: Long,
-        offset: Long,
-        romId: Int,
-        romName: String,
-        fileName: String,
-        platformSlug: String,
-        digest: java.security.MessageDigest? = null,
-    ) {
-        var input: java.io.InputStream? = null
-        var output: java.io.FileOutputStream? = null
-        try {
-            input = body.byteStream()
-            output = java.io.FileOutputStream(targetFile, offset > 0L)
-            // 256 KB: ROMs de varios GB con lecturas SD lentas; 64 KB obligaba
-            // a syscalls excesivas y limitaba el throughput en transfers largos.
-            val buffer = ByteArray(256 * 1024)
-            var bytesDownloaded = 0L
-            var lastReportedProgress = -1
-            var lastReportTime = System.currentTimeMillis()
-            var lastReportBytes = 0L
-            var speedBps = 0L
-
-            while (true) {
-                val read = input.read(buffer)
-                if (read < 0) break
-                output.write(buffer, 0, read)
-                if (digest != null) digest.update(buffer, 0, read)
-                bytesDownloaded = bytesDownloaded + read.toLong()
-
-                val now = System.currentTimeMillis()
-                if (totalBytes > 0L) {
-                    val progress = (((offset + bytesDownloaded) * 100 / totalBytes)).toInt()
-                    // Reportar cada 1% o cada 500ms: barra fluida y velocidad
-                    // estable sin saturar WorkManager de updates.
-                    if (progress - lastReportedProgress >= 1 || now - lastReportTime >= 500) {
-                        val windowMs = now - lastReportTime
-                        if (windowMs > 0) {
-                            // Velocidad instantánea de la ventana + suavizado
-                            // exponencial (EMA): TCP entrega por ráfagas y el
-                            // kernel escribe a la SD en ciclos de writeback,
-                            // así que una ventana de 500ms oscila entre picos
-                            // y valles que no reflejan la media real. La EMA
-                            // (~2s de memoria) muestra la velocidad efectiva.
-                            val instantBps = (bytesDownloaded - lastReportBytes) * 1000 / windowMs
-                            speedBps = if (speedBps == 0L) instantBps
-                                       else (speedBps * 2 + instantBps) / 3
-                        }
-                        lastReportedProgress = progress
-                        lastReportTime = now
-                        lastReportBytes = bytesDownloaded
-                        reportProgress(
-                            progress, false, romId, romName, fileName, platformSlug,
-                            downloadedBytes = offset + bytesDownloaded,
-                            totalBytes = totalBytes,
-                            speedBps = speedBps,
-                        )
-                    }
-                }
-            }
-            // Reporte final (100%) con bytes totales
-            reportProgress(
-                100, false, romId, romName, fileName, platformSlug,
-                downloadedBytes = totalBytes,
-                totalBytes = totalBytes,
-                speedBps = speedBps,
-            )
-            // Forzar escritura a disco antes de declarar éxito: sin fsync una
-            // caída de proceso tras el 100% puede dejar un fichero truncado
-            // que el hash posterior detectaría como corrupto (o peor, pasar
-            // inadvertido hasta abrirlo en el emulador).
-            output.fd.sync()
-        } catch (e: Exception) {
-            // Se conserva SIEMPRE el parcial para reanudar en el próximo intento
-            throw e
-        } finally {
-            try { input?.close() } catch (_: Exception) {}
-            try { output?.close() } catch (_: Exception) {}
-        }
-    }
-
-    /**
-     * Extracts a mod_zip stream directly into the platform folder.
-     * Tracks created files and deletes them all if extraction fails.
-     * Used when RomM dynamically zips multi-file ROMs (Content-Length = -1).
-     */
-    private suspend fun extractZipStream(
-        body: ResponseBody,
-        romsRootPath: String,
-        platformSlug: String,
-    ) {
-        val targetDir = PathMapper.getPlatformDir(romsRootPath, platformSlug)
-        val createdFiles = mutableListOf<File>()
-
-        try {
-            ZipInputStream(body.byteStream()).use { zipIn ->
-                var entry = zipIn.nextEntry
-                while (entry != null) {
-                    val outFile = File(targetDir, entry.name)
-
-                    // Security: prevent path traversal
-                    if (!outFile.canonicalPath.startsWith(targetDir.canonicalPath)) {
-                        zipIn.closeEntry()
-                        entry = zipIn.nextEntry
-                        continue
-                    }
-
-                    if (entry.isDirectory) {
-                        outFile.mkdirs()
-                    } else {
-                        outFile.parentFile?.mkdirs()
-                        java.io.FileOutputStream(outFile).use { out ->
-                            val buffer = ByteArray(BUFFER_SIZE)
-                            while (true) {
-                                val read = zipIn.read(buffer)
-                                if (read == -1) break
-                                out.write(buffer, 0, read)
-                            }
-                        }
-                        createdFiles.add(outFile)
-                    }
-                    zipIn.closeEntry()
-                    entry = zipIn.nextEntry
-                }
-            }
-        } catch (e: Exception) {
-            // Clean up all files created so far
-            for (file in createdFiles) {
-                if (file.exists()) {
-                    file.delete()
-                }
-            }
-            throw e
         }
     }
 
