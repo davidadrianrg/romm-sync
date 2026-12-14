@@ -6,6 +6,7 @@ import es.davidrg.rommsync.data.local.dao.RomDao
 import es.davidrg.rommsync.data.local.entity.DownloadedRomEntity
 import es.davidrg.rommsync.data.local.entity.PlatformEntity
 import es.davidrg.rommsync.core.remote.NetworkModule
+import es.davidrg.rommsync.core.remote.RomBrowse
 import es.davidrg.rommsync.core.remote.RomMApiService
 import es.davidrg.rommsync.core.remote.dto.RomDto
 import es.davidrg.rommsync.domain.model.ApiResult
@@ -147,22 +148,14 @@ class RomRepository(
         region: String? = null,
     ): ApiResult<List<Rom>> {
         return try {
-            val params = buildMap {
-                put("platform_ids", platformId.toString())
-                put("limit", limit.toString())
-                put("offset", offset.toString())
-                put("order_by", "name")
-                put("order_dir", "asc")
-                if (!search.isNullOrBlank()) {
-                    put("search_term", search.trim())
-                }
-                if (!genre.isNullOrBlank()) {
-                    put("genre", genre.trim())
-                }
-                if (!region.isNullOrBlank()) {
-                    put("region", region.trim())
-                }
-            }
+            val params = RomBrowse.romListParams(
+                platformId = platformId,
+                limit = limit,
+                offset = offset,
+                search = search,
+                genre = genre,
+                region = region,
+            )
             val response = api().getRoms(params)
             ApiResult.Success(response.items.map { it.toDomain() })
         } catch (e: HttpException) {
@@ -591,13 +584,8 @@ class RomRepository(
     /**
      * Prefer url_cover (absolute URL), fall back to path_cover_small (relative path).
      */
-    private fun resolveCover(pathCover: String?, urlCover: String?, baseUrl: String): String? {
-        return when {
-            !urlCover.isNullOrBlank() -> urlCover
-            !pathCover.isNullOrBlank() -> baseUrl + pathCover.removePrefix("/")
-            else -> null
-        }
-    }
+    private fun resolveCover(pathCover: String?, urlCover: String?, baseUrl: String): String? =
+        RomBrowse.resolveMediaUrl(absoluteUrl = urlCover, relativePath = pathCover, serverUrl = baseUrl)
 
     private fun es.davidrg.rommsync.core.remote.dto.IgdbMetadataDto.toDomain() =
         es.davidrg.rommsync.domain.model.IgdbMetadata(
