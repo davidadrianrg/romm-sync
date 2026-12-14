@@ -2,6 +2,7 @@ package es.davidrg.rommsync.data.sync
 
 import android.content.Context
 import android.content.SharedPreferences
+import es.davidrg.rommsync.core.sync.SyncHashStore
 
 /**
  * Almacena los SHA-1 de saves ya sincronizados con el servidor para poder
@@ -14,7 +15,7 @@ import android.content.SharedPreferences
  * ponytail: SharedPreferences es suficiente para un mapa de hashes.
  * Si el volumen crece a miles de entries, migrar a un fichero JSON o tabla Room.
  */
-class SyncedHashStore(context: Context) {
+class SyncedHashStore(context: Context) : SyncHashStore {
 
     private val prefs: SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -23,18 +24,18 @@ class SyncedHashStore(context: Context) {
         return prefs.getString(key(romId, fileName), null)
     }
 
-    fun setSyncedHash(romId: Int, fileName: String, sha1: String) {
+    override fun setSyncedHash(romId: Int, fileName: String, sha1: String) {
         prefs.edit().putString(key(romId, fileName), sha1).apply()
     }
 
     // ── Mtime cache: saltarse el zipeo+hash de saves sin cambios ──────────
 
     /** Fingerprint del último sync exitoso para un ROM (o null si ninguno). */
-    fun getFingerprint(romId: Int): String? =
+    override fun getFingerprint(romId: Int): String? =
         prefs.getString("fp_$romId", null)
 
     /** Guarda el fingerprint de los saves de un ROM tras un sync exitoso. */
-    fun setFingerprint(romId: Int, fingerprint: String) {
+    override fun setFingerprint(romId: Int, fingerprint: String) {
         prefs.edit().putString("fp_$romId", fingerprint).apply()
     }
 
