@@ -96,8 +96,24 @@ class SyncCoordinator(
         engine(api, deviceId, retroArchBase).resolveConflict(romId, fileName, resolution)
     }
 
+    /**
+     * Restaura una copia de seguridad. Con servidor configurado, el motor
+     * respalda antes la copia local, restaura y sube la versión restaurada a
+     * RomM; sin servidor (offline) restaura solo en local.
+     */
     suspend fun restoreBackup(romId: Int, fileName: String, backupFile: File): Boolean =
         withContext(Dispatchers.IO) {
+            val serverUrl = settingsDataStore.getServerUrlBlocking()
+            val apiKey = settingsDataStore.getApiKeyBlocking()
+            if (serverUrl.isNotEmpty() && apiKey.isNotEmpty()) {
+                val api = NetworkModule.createApiService(serverUrl, apiKey)
+                val deviceId = ensureDeviceRegistered(api)
+                if (deviceId != null) {
+                    val retroArchBase = settingsDataStore.getRetroArchBasePathBlocking()
+                    return@withContext engine(api, deviceId, retroArchBase)
+                        .restoreBackup(romId, fileName, backupFile).isSuccess
+                }
+            }
             val rom = roms().find { it.romId == romId } ?: return@withContext false
             val config = platforms()[rom.platformSlug]
             restoreSaveBackup(
@@ -130,6 +146,7 @@ class SyncCoordinator(
             hashStore = syncedHashStore,
             backupManager = backupManager,
             conflictPolicy = conflictPolicy,
+            backupsKept = settingsDataStore.getBackupKeptBlocking(),
             log = { Log.d(TAG, it) },
             warn = { msg, t -> if (t != null) Log.w(TAG, msg, t) else Log.w(TAG, msg) },
         )

@@ -97,15 +97,35 @@ class SyncEngine(
     private val hashStore: SyncHashStore? = null,
     private val backupManager: SaveBackupManager? = null,
     private val conflictPolicy: ConflictPolicy = ConflictPolicy.ASK,
+    private val backupsKept: Int? = null,
     private val log: (String) -> Unit = {},
     private val warn: (String, Throwable?) -> Unit = { _, _ -> },
 ) {
+
+    init {
+        // La retención de copias es configuración de usuario; el motor la
+        // aplica al manager antes de cualquier backup/prune de la corrida.
+        if (backupsKept != null && backupManager != null) {
+            backupManager.keepPerFile = backupsKept
+        }
+    }
 
     private fun basePath(rom: SyncRom, config: SyncPlatform?): String =
         stager.stage(resolveBasePath(rom, config, retroArchBase))
 
     private fun romName(romId: Int): String =
         roms.find { it.romId == romId }?.name ?: tr("sync.unknown_rom", romId)
+
+    /**
+     * Busca el save local por el nombre que manda el servidor, aceptando
+     * también su nombre canónico sin la etiqueta de versión (slot) que RomM
+     * añade en el negotiate ("Gex [2026-11-04_20-10-29].srm" → "Gex.srm").
+     */
+    private fun findLocalSave(saves: List<LocalSave>?, fileName: String): LocalSave? {
+        if (saves == null) return null
+        val canonical = SaveNames.stripVersionTag(fileName)
+        return saves.find { it.fileName == fileName } ?: saves.find { it.fileName == canonical }
+    }
 
     // ── Sync completo ────────────────────────────────────────────────────
 
@@ -181,6 +201,8 @@ class SyncEngine(
 
         var completed = 0
         var failed = 0
+        var uploadedCount = 0
+        var downloadedCount = 0
         var autoResolvedConflicts = 0
         val failedRomIds = mutableSetOf<Int>()
         val failures = mutableListOf<FailedOpInfo>()
@@ -190,11 +212,12 @@ class SyncEngine(
             for (op in negotiateResponse.operations) {
                 when (op.action) {
                     "upload" -> {
-                        val save = localSavesMap[op.romId]?.find { it.fileName == op.fileName }
+                        val save = findLocalSave(localSavesMap[op.romId], op.fileName)
                         val handler = handlerByRom[op.romId]
                         if (save != null && handler != null) {
                             if (executeUpload(save, op.romId, handler)) {
                                 completed++
+                                uploadedCount++
                                 hashStore?.setSyncedHash(op.romId, save.fileName, save.sha1)
                             } else {
                                 failed++
@@ -244,6 +267,7 @@ class SyncEngine(
                             )
                             if (ok) {
                                 completed++
+                                downloadedCount++
                                 stager.commit(rawBasePath)
                                 // Tras un download exitoso, el hash local es el del servidor
                                 op.serverContentHash?.let { hash ->
@@ -278,43 +302,59 @@ class SyncEngine(
                     }
                     "conflict" -> {
                         // Política automática si el usuario no quiere decidir uno a uno
-                        when (conflictPolicy) {
-                            ConflictPolicy.PREFER_LOCAL -> {
-                                val save = localSavesMap[op.romId]?.find { it.fileName == op.fileName }
-                                val handler = handlerByRom[op.romId]
-                                if (save != null && handler != null &&
-                                    executeUpload(save, op.romId, handler)
-                                ) {
-                                    completed++
-                                    autoResolvedConflicts++
-                                } else {
-                                    conflicts.add(op)
+                        val handler = handlerByRom[op.romId]
+                        val rom = downloadedRoms.find { it.romId == op.romId }
+                        val localSave = findLocalSave(localSavesMap[op.romId], op.fileName)
+                        val canonicalName = SaveNames.stripVersionTag(op.fileName)
+                        val localWins: Boolean? = when (conflictPolicy) {
+                            ConflictPolicy.PREFER_LOCAL -> true
+                            ConflictPolicy.PREFER_SERVER -> false
+                            ConflictPolicy.PREFER_NEWEST -> {
+                                val localTs = localSave?.lastModified
+                                val serverTs = parseIso8601(op.serverUpdatedAt)
+                                if (localTs != null && serverTs != null) localTs >= serverTs else null
+                            }
+                            ConflictPolicy.ASK -> null
+                        }
+                        var autoUploaded = false
+                        var autoDownloaded = false
+                        if (localWins == true) {
+                            if (localSave != null && handler != null) {
+                                // Respaldo de la copia del servidor antes de sobrescribirla
+                                op.saveId?.let { backupRemoteSave(it, op.romId, canonicalName) }
+                                if (executeUpload(localSave, op.romId, handler)) {
+                                    hashStore?.setSyncedHash(op.romId, localSave.fileName, localSave.sha1)
+                                    autoUploaded = true
                                 }
                             }
-                            ConflictPolicy.PREFER_SERVER -> {
-                                val handler = handlerByRom[op.romId]
-                                val rom = downloadedRoms.find { it.romId == op.romId }
-                                val saveId = op.saveId
-                                if (handler != null && rom != null && saveId != null) {
-                                    val config = platforms[rom.platformSlug]
-                                    val rawBase = resolveBasePath(rom, config, retroArchBase)
-                                    val base = stager.stage(rawBase)
-                                    backupLocalSave(op.romId, op.fileName, localSavesMap[op.romId], handler)
-                                    if (executeDownload(saveId, rom, op.fileName, base, handler)) {
-                                        completed++
-                                        autoResolvedConflicts++
-                                        stager.commit(rawBase)
-                                    } else {
-                                        conflicts.add(op)
+                        } else if (localWins == false) {
+                            val saveId = op.saveId
+                            if (rom != null && handler != null && saveId != null) {
+                                val config = platforms[rom.platformSlug]
+                                val rawBase = resolveBasePath(rom, config, retroArchBase)
+                                val base = stager.stage(rawBase)
+                                backupLocalSave(op.romId, canonicalName, localSavesMap[op.romId], handler)
+                                if (executeDownload(saveId, rom, op.fileName, base, handler)) {
+                                    stager.commit(rawBase)
+                                    op.serverContentHash?.let { hash ->
+                                        hashStore?.setSyncedHash(op.romId, canonicalName, hash)
                                     }
-                                } else {
-                                    conflicts.add(op)
+                                    autoDownloaded = true
                                 }
                             }
-                            ConflictPolicy.ASK -> {
-                                conflicts.add(op)
-                                warn("Conflicto sin resolver: ${op.fileName} para rom ${op.romId}: ${op.reason}", null)
-                            }
+                        }
+                        if (autoUploaded || autoDownloaded) {
+                            completed++
+                            autoResolvedConflicts++
+                            if (autoUploaded) uploadedCount++ else downloadedCount++
+                        } else {
+                            // ASK, o una política automática a la que le faltó el
+                            // dato/fichero para decidir: queda como conflicto visible.
+                            conflicts.add(op)
+                            warn(
+                                "Conflicto sin resolver (${conflictPolicy.id}): ${op.fileName} para rom ${op.romId}: ${op.reason}",
+                                null,
+                            )
                         }
                     }
                     "no_op" -> {
@@ -362,8 +402,10 @@ class SyncEngine(
         }
 
         return SyncResult(
-            uploaded = negotiateResponse.operations.count { it.action == "upload" },
-            downloaded = negotiateResponse.operations.count { it.action == "download" },
+            // Transferencias realmente completadas (incluye conflictos
+            // resueltos automáticamente: subidos o bajados de verdad).
+            uploaded = uploadedCount,
+            downloaded = downloadedCount,
             conflicts = conflicts.size,
             autoResolvedConflicts = autoResolvedConflicts,
             conflictDetails = conflicts.map { op ->
@@ -476,8 +518,14 @@ class SyncEngine(
                         savesBasePath = effectiveBasePath,
                         romLocalPath = rom.localPath,
                     )
-                    val save = saves.find { it.fileName == fileName }
+                    val save = findLocalSave(saves, fileName)
                         ?: return SyncResult(error = tr("sync.error.local_save_not_found", fileName))
+
+                    // Respaldo de la copia del servidor antes de sobrescribirla
+                    // (best-effort: si no se puede listar, se sube igualmente).
+                    findServerSaveId(rom, handler, effectiveBasePath)?.let { saveId ->
+                        backupRemoteSave(saveId, rom.romId, SaveNames.stripVersionTag(fileName))
+                    }
 
                     if (executeUpload(save, rom.romId, handler)) {
                         hashStore?.setSyncedHash(rom.romId, save.fileName, save.sha1)
@@ -515,7 +563,11 @@ class SyncEngine(
                     val saveId = op.saveId
                         ?: return SyncResult(error = tr("sync.error.no_save_id", fileName))
 
-                    backupLocalSave(rom.romId, fileName, localSaves, handler)
+                    // Respaldo de la copia local antes de sobrescribirla (nombre
+                    // canónico: el op.fileName del servidor puede llevar la
+                    // etiqueta de versión del slot).
+                    val canonicalName = SaveNames.stripVersionTag(fileName)
+                    backupLocalSave(rom.romId, canonicalName, localSaves, handler)
 
                     if (executeDownload(saveId, rom, fileName, effectiveBasePath, handler)) {
                         stager.commit(rawBasePath)
@@ -535,6 +587,73 @@ class SyncEngine(
                     }
                 }
                 else -> SyncResult(error = tr("sync.error.unknown_resolution", resolution))
+            }
+        } finally {
+            stager.cleanup()
+        }
+    }
+
+    // ── Restauración de copias de seguridad ──────────────────────────────
+
+    /**
+     * Restaura una copia de seguridad sobre la ubicación del save:
+     * 1. Respalda la copia local actual (no se pierde lo que había).
+     * 2. Extrae el blob en su sitio con handler.extractDownload.
+     * 3. Sube la copia restaurada a RomM para que sea la versión en uso en el
+     *    resto de dispositivos (si falla, la restauración local se mantiene).
+     */
+    suspend fun restoreBackup(romId: Int, fileName: String, backupFile: File): SyncResult {
+        val rom = roms.find { it.romId == romId }
+            ?: return SyncResult(error = tr("sync.error.rom_not_downloaded", romId))
+        val config = platforms[rom.platformSlug]
+        val handler = handlerFor(rom, config)
+        val rawBase = resolveBasePath(rom, config, retroArchBase)
+        val canonicalName = SaveNames.stripVersionTag(fileName)
+        try {
+            val base = stager.stage(rawBase)
+            // 1. Respaldo de la copia actual antes de sustituirla
+            val current = findLocalSave(
+                handler.findSaves(rom.romId, rom.fileName, rom.platformSlug, base, rom.localPath),
+                canonicalName,
+            )
+            val manager = backupManager
+            if (current != null && manager != null) {
+                runCatching { manager.backup(rom.romId, current.fileName, handler.prepareForUpload(current)) }
+            }
+            // 2. Restaurar el blob
+            val ok = runCatching {
+                handler.extractDownload(
+                    tempFile = backupFile,
+                    romFileName = rom.fileName,
+                    platformSlug = rom.platformSlug,
+                    savesBasePath = base,
+                    targetFileName = canonicalName,
+                )
+            }.getOrDefault(false)
+            if (!ok) return SyncResult(error = tr("sync.backup.restore_failed", canonicalName))
+            stager.commit(rawBase)
+
+            // 3. Subir la copia restaurada (staging fresco tras el commit)
+            stager.cleanup()
+            val freshBase = stager.stage(rawBase)
+            val restored = findLocalSave(
+                handler.findSaves(rom.romId, rom.fileName, rom.platformSlug, freshBase, rom.localPath),
+                canonicalName,
+            )
+            val uploaded = if (restored != null && executeUpload(restored, rom.romId, handler)) {
+                hashStore?.setSyncedHash(rom.romId, restored.fileName, restored.sha1)
+                true
+            } else {
+                false
+            }
+            return if (uploaded) {
+                SyncResult(uploaded = 1, downloaded = 1, message = tr("sync.backup.restored_uploaded", canonicalName))
+            } else {
+                SyncResult(
+                    downloaded = 1,
+                    message = tr("sync.backup.restored_local_only", canonicalName),
+                    hasWarnings = true,
+                )
             }
         } finally {
             stager.cleanup()
@@ -578,6 +697,76 @@ class SyncEngine(
         runCatching { manager.backup(romId, fileName, handler.prepareForUpload(local)) }
     }
 
+    /**
+     * Guarda una copia de la versión que hay en el servidor (saveId) antes de
+     * que una subida la sobrescriba (resolución de conflictos), con origen
+     * "romm" para distinguirla en el historial. Best-effort: un fallo aquí
+     * no bloquea la subida, solo se registra.
+     */
+    private suspend fun backupRemoteSave(saveId: Int, romId: Int, fileName: String) {
+        val manager = backupManager ?: return
+        val temp = File(cacheDir, "sync_rbak_${romId}_${System.nanoTime()}")
+        try {
+            val body = api.downloadSave(saveId, deviceId)
+            FileOutputStream(temp).use { out ->
+                body.byteStream().use { input -> input.copyTo(out) }
+            }
+            manager.backup(romId, fileName, temp, SaveBackupManager.ORIGIN_ROMM)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            warn("No se pudo respaldar la copia del servidor de $fileName", e)
+        } finally {
+            temp.delete()
+        }
+    }
+
+    /**
+     * Negocia en modo lectura para localizar el saveId de la copia del
+     * servidor de un save (necesario para respaldarla antes de un upload
+     * manual). Cierra la sesión sin operaciones. null si no hay forma de
+     * obtenerlo.
+     */
+    private suspend fun findServerSaveId(
+        rom: SyncRom,
+        handler: SaveHandler,
+        savesBasePath: String,
+    ): Int? {
+        return try {
+            val saves = handler.findSaves(
+                romId = rom.romId,
+                romFileName = rom.fileName,
+                platformSlug = rom.platformSlug,
+                savesBasePath = savesBasePath,
+                romLocalPath = rom.localPath,
+            )
+            val response = api.negotiateSync(
+                NegotiateRequest(
+                    deviceId = deviceId,
+                    saves = buildClientSaves(mapOf(rom.romId to saves)),
+                ),
+            )
+            try {
+                api.completeSession(
+                    sessionId = response.sessionId,
+                    request = SessionCompleteRequest(operationsCompleted = 0),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+            response.operations.firstOrNull {
+                it.romId == rom.romId && it.saveId != null &&
+                    (it.action == "conflict" || it.action == "download")
+            }?.saveId
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            warn("No se pudo consultar la copia del servidor de ${rom.name}", e)
+            null
+        }
+    }
+
     private suspend fun executeUpload(
         save: LocalSave,
         romId: Int,
@@ -585,6 +774,10 @@ class SyncEngine(
     ): Boolean {
         return try {
             val fileToUpload = handler.prepareForUpload(save)
+            // MD5 del blob que se sube (no siempre es save.file: varios
+            // handlers preparan un zip). RomM lo guarda como baseline del
+            // device; sin él el siguiente negotiate ve «cambió el cliente».
+            val clientHash = SaveHashes.md5(fileToUpload)
             val requestFile = fileToUpload.asRequestBody("application/octet-stream".toMediaType())
             val filePart = MultipartBody.Part.createFormData("saveFile", save.fileName, requestFile)
             api.uploadSave(
@@ -593,6 +786,7 @@ class SyncEngine(
                 deviceId = deviceId,
                 slot = SyncSlots.DEFAULT,
                 overwrite = true,
+                contentHash = clientHash,
             )
             true
         } catch (e: CancellationException) {
@@ -666,6 +860,26 @@ class SyncEngine(
             val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
             sdf.timeZone = TimeZone.getTimeZone("UTC")
             return sdf.format(Date(millis))
+        }
+
+        /**
+         * Parsea timestamps ISO-8601 de RomM: con/sin fracciones de segundo,
+         * con Z u offset, separados por T o espacio, o solo fecha.
+         * Devuelve epoch millis o null si no se puede interpretar.
+         */
+        fun parseIso8601(value: String?): Long? {
+            val raw = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val normalized = raw.replace(' ', 'T')
+            return runCatching { java.time.Instant.parse(normalized).toEpochMilli() }.getOrNull()
+                ?: runCatching { java.time.OffsetDateTime.parse(normalized).toInstant().toEpochMilli() }.getOrNull()
+                ?: runCatching {
+                    java.time.LocalDateTime.parse(normalized)
+                        .toInstant(java.time.ZoneOffset.UTC).toEpochMilli()
+                }.getOrNull()
+                ?: runCatching {
+                    java.time.LocalDate.parse(normalized)
+                        .atStartOfDay().toInstant(java.time.ZoneOffset.UTC).toEpochMilli()
+                }.getOrNull()
         }
     }
 }

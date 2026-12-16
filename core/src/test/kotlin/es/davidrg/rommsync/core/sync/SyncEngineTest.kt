@@ -108,6 +108,8 @@ class SyncEngineTest {
         roms: List<SyncRom>,
         hashStore: SyncHashStore? = null,
         policy: ConflictPolicy = ConflictPolicy.ASK,
+        backupManager: SaveBackupManager? = null,
+        backupsKept: Int? = null,
     ) = SyncEngine(
         api = NetworkModule.createApiService(server.url("/").toString(), "k"),
         deviceId = "dev-1",
@@ -117,7 +119,9 @@ class SyncEngineTest {
         resolveBasePath = { _, _, _ -> savesDir.absolutePath },
         handlerFor = { _, _ -> FlatHandler() },
         hashStore = hashStore,
+        backupManager = backupManager,
         conflictPolicy = policy,
+        backupsKept = backupsKept,
     )
 
     private fun respond(negotiateJson: String, downloadBody: String = "SERVER") {
@@ -171,6 +175,13 @@ class SyncEngineTest {
         assertTrue(File(savesDir, "Gex.srm").exists())
         // La sesión se cierra con los contadores reales
         assertTrue(requests.any { it.contains("/api/sync/sessions/42/complete") })
+        // La subida manda content_hash = MD5 del blob (RomM lo guarda como
+        // baseline del device; sin él el siguiente negotiate daría conflicto)
+        val md5Gex = SaveHashes.md5(File(savesDir, "Gex.srm"))
+        assertTrue(
+            "Falta content_hash en la subida: $requests",
+            requests.any { it.startsWith("POST /api/saves") && it.contains("content_hash=$md5Gex") },
+        )
         // El hash local queda sellado tras subir y tras bajar
         assertEquals("sha1-Gex.srm", store.synced["7/Gex.srm"])
         assertEquals("h2", store.synced["8/Crash.srm"])
@@ -253,5 +264,159 @@ class SyncEngineTest {
         val result = engine(roms = emptyList()).runSync()
         assertNotNull(result.message)
         assertTrue(requests.isEmpty())
+    }
+    @Test
+    fun `conflict PREFER_NEWEST with newer local uploads and backs up the server copy`() = runBlocking {
+        val local = File(savesDir, "Gex.srm").apply { writeBytes("LOCALNEW".toByteArray()) }
+        local.setLastModified(System.currentTimeMillis())
+        respond(
+            negotiateJson = """
+                {"session_id":5,"operations":[
+                  {"action":"conflict","rom_id":7,"file_name":"Gex.srm","save_id":11,"reason":"both_changed","server_updated_at":"2020-01-01T00:00:00Z"}
+                ]}
+            """.trimIndent(),
+            downloadBody = "OLDSERVER",
+        )
+        val backups = SaveBackupManager(File(dir, "backups"))
+        val result = engine(
+            roms = listOf(SyncRom(7, "Gex", "Gex.bin", "psx")),
+            policy = ConflictPolicy.PREFER_NEWEST,
+            backupManager = backups,
+        ).runSync()
+
+        assertEquals(0, result.conflicts)
+        assertEquals(1, result.autoResolvedConflicts)
+        assertEquals(1, result.uploaded)
+        assertTrue(requests.any { it.startsWith("POST /api/saves") })
+        val version = backups.versions(7, "Gex.srm").single()
+        assertEquals(SaveBackupManager.ORIGIN_ROMM, version.origin)
+        assertEquals("OLDSERVER", version.backupFile.readText())
+    }
+
+    @Test
+    fun `conflict PREFER_NEWEST with newer server downloads and backs up the local copy`() = runBlocking {
+        val local = File(savesDir, "Gex.srm").apply { writeBytes("LOCALOLD".toByteArray()) }
+        local.setLastModified(1_000_000_000_000L) // 2001
+        respond(
+            negotiateJson = """
+                {"session_id":6,"operations":[
+                  {"action":"conflict","rom_id":7,"file_name":"Gex.srm","save_id":11,"reason":"both_changed","server_updated_at":"2030-01-01T00:00:00Z"}
+                ]}
+            """.trimIndent(),
+            downloadBody = "SERVERNEW",
+        )
+        val backups = SaveBackupManager(File(dir, "backups"))
+        val result = engine(
+            roms = listOf(SyncRom(7, "Gex", "Gex.bin", "psx")),
+            policy = ConflictPolicy.PREFER_NEWEST,
+            backupManager = backups,
+        ).runSync()
+
+        assertEquals(0, result.conflicts)
+        assertEquals(1, result.autoResolvedConflicts)
+        assertEquals(1, result.downloaded)
+        assertEquals("SERVERNEW", File(savesDir, "Gex.srm").readText())
+        val version = backups.versions(7, "Gex.srm").single()
+        assertEquals(SaveBackupManager.ORIGIN_DEVICE, version.origin)
+        assertEquals("LOCALOLD", version.backupFile.readText())
+    }
+
+    @Test
+    fun `conflict PREFER_NEWEST without server timestamp stays as a conflict`() = runBlocking {
+        File(savesDir, "Gex.srm").writeBytes("LOCAL".toByteArray())
+        respond(
+            negotiateJson = """
+                {"session_id":7,"operations":[
+                  {"action":"conflict","rom_id":7,"file_name":"Gex.srm","save_id":11,"reason":"both_changed"}
+                ]}
+            """.trimIndent(),
+        )
+        val result = engine(
+            roms = listOf(SyncRom(7, "Gex", "Gex.bin", "psx")),
+            policy = ConflictPolicy.PREFER_NEWEST,
+        ).runSync()
+
+        assertEquals(1, result.conflicts)
+        assertEquals(0, result.autoResolvedConflicts)
+        assertTrue(requests.none { it.startsWith("POST /api/saves") })
+    }
+
+    @Test
+    fun `manual local resolution backs up the server copy before overwriting it`() = runBlocking {
+        File(savesDir, "Gex.srm").writeBytes("LOCAL".toByteArray())
+        respond(
+            negotiateJson = """
+                {"session_id":8,"operations":[
+                  {"action":"conflict","rom_id":7,"file_name":"Gex.srm","save_id":11,"reason":"both_changed"}
+                ]}
+            """.trimIndent(),
+            downloadBody = "REMOTE",
+        )
+        val backups = SaveBackupManager(File(dir, "backups"))
+        val result = engine(
+            roms = listOf(SyncRom(7, "Gex", "Gex.bin", "psx")),
+            backupManager = backups,
+        ).resolveConflict(7, "Gex.srm", "local")
+
+        assertNull(result.error)
+        assertEquals(1, result.uploaded)
+        assertTrue(requests.any { it.startsWith("POST /api/saves") })
+        val version = backups.versions(7, "Gex.srm").single()
+        assertEquals(SaveBackupManager.ORIGIN_ROMM, version.origin)
+        assertEquals("REMOTE", version.backupFile.readText())
+    }
+
+    @Test
+    fun `restoreBackup backs up the current save, restores the blob and uploads it`() = runBlocking {
+        val gex = File(savesDir, "Gex.srm").apply { writeBytes("CURRENT".toByteArray()) }
+        val backupBlob = File(dir, "selected.bak").apply { writeBytes("OLDGOOD".toByteArray()) }
+        respond(negotiateJson = """{"session_id":1,"operations":[]}""")
+        val backups = SaveBackupManager(File(dir, "backups"))
+        backups.backup(7, "Gex.srm", backupBlob) // copia antigua elegida por el usuario
+
+        val result = engine(
+            roms = listOf(SyncRom(7, "Gex", "Gex.bin", "psx")),
+            backupManager = backups,
+        ).restoreBackup(7, "Gex.srm", backupBlob)
+
+        assertNull(result.error)
+        assertEquals(1, result.uploaded)
+        assertEquals(1, result.downloaded)
+        assertEquals("OLDGOOD", gex.readText())
+        // Lo que había antes de restaurar queda respaldado
+        assertTrue(backups.versions(7, "Gex.srm").any { it.backupFile.readText() == "CURRENT" })
+        val md5Restored = SaveHashes.md5(gex)
+        assertTrue(requests.any { it.startsWith("POST /api/saves") && it.contains("content_hash=$md5Restored") })
+    }
+
+    @Test
+    fun `backupsKept on the engine sets the manager retention for the run`() = runBlocking {
+        File(savesDir, "Gex.srm").writeBytes("LOCAL".toByteArray())
+        respond(
+            negotiateJson = """
+                {"session_id":9,"operations":[
+                  {"action":"download","rom_id":7,"file_name":"Gex [tag].srm","save_id":11}
+                ]}
+            """.trimIndent(),
+            downloadBody = "S",
+        )
+        val backups = SaveBackupManager(File(dir, "backups"), keepPerFile = 3)
+        engine(
+            roms = listOf(SyncRom(7, "Gex", "Gex.bin", "psx")),
+            backupManager = backups,
+            backupsKept = 7,
+        ).runSync()
+        assertEquals(7, backups.keepPerFile)
+    }
+
+    @Test
+    fun `parseIso8601 accepts Z, fractions, offsets and plain dates`() {
+        assertEquals(1700000000000L, SyncEngine.parseIso8601("2023-11-14T22:13:20Z"))
+        assertEquals(1700000000123L, SyncEngine.parseIso8601("2023-11-14T22:13:20.123Z"))
+        assertEquals(1700000000000L, SyncEngine.parseIso8601("2023-11-14T23:13:20+01:00"))
+        assertEquals(1700000000000L, SyncEngine.parseIso8601("2023-11-14 22:13:20"))
+        assertEquals(1699920000000L, SyncEngine.parseIso8601("2023-11-14"))
+        assertNull(SyncEngine.parseIso8601(null))
+        assertNull(SyncEngine.parseIso8601("not-a-date"))
     }
 }

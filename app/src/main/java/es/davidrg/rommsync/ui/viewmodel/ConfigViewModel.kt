@@ -62,6 +62,8 @@ class ConfigViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
     val conflictPolicy: StateFlow<String> = settingsRepository.conflictPolicy
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "ask")
+    val backupKept: StateFlow<Int> = settingsRepository.backupKept
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 10)
     val skippedVersion: StateFlow<String> = settingsRepository.skippedVersion
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 
@@ -84,6 +86,11 @@ class ConfigViewModel(
 
     fun setConflictPolicy(policyId: String) {
         viewModelScope.launch { settingsRepository.setConflictPolicy(policyId) }
+    }
+
+    /** Copias de seguridad retenidas por fichero de save (1-50). */
+    fun setBackupKept(keep: Int) {
+        viewModelScope.launch { settingsRepository.setBackupKept(keep) }
     }
 
     /** Omite la versión disponible (deja de ofrecerse hasta la siguiente). */

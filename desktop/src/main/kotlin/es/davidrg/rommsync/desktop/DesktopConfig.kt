@@ -67,6 +67,11 @@ object DesktopConfig {
         get() = prefs.get("conflict_policy", "ask")
         set(v) = prefs.put("conflict_policy", v)
 
+    /** Copias de seguridad retenidas por fichero de save (1-50, por defecto 10). */
+    var backupsKept: Int
+        get() = prefs.getInt("backups_kept", 10).coerceIn(1, 50)
+        set(v) = prefs.putInt("backups_kept", v.coerceIn(1, 50))
+
     /** Cerrar a la bandeja del sistema en vez de salir (sync en background). */
     var closeToTray: Boolean
         get() = prefs.getBoolean("close_to_tray", false)

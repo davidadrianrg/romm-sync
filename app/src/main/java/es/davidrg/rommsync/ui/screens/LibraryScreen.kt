@@ -1693,7 +1693,9 @@ internal fun RomDetailSheet(
                                         "d MMM HH:mm",
                                         java.util.Locale.getDefault(),
                                     ).format(java.util.Date(v.timestamp))
-                                } · ${formatFileSize(v.sizeBytes)}",
+                                } · ${formatFileSize(v.sizeBytes)}${
+                                    if (v.fromServer) " · " + tr("game.backups.origin_romm") else ""
+                                }",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

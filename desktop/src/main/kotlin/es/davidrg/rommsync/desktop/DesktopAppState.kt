@@ -94,6 +94,7 @@ class DesktopAppState(private val scope: CoroutineScope) {
 
     /** Versionado local de saves (restaurables desde el detalle de juego). */
     val saveBackups = SaveBackupManager(File(DesktopConfig.configDir, "save-backups"))
+        .apply { keepPerFile = config.backupsKept }
 
     /** Fingerprints sellados por ROM (atajo del ciclo de sync). */
     private val hashStore = DesktopHashStore(File(DesktopConfig.configDir, "sync-hashes.properties"))
@@ -903,6 +904,12 @@ class DesktopAppState(private val scope: CoroutineScope) {
     fun setConflictPolicy(policy: ConflictPolicy) {
         _conflictPolicy.value = policy
         DesktopConfig.conflictPolicy = policy.id
+    }
+
+    /** Copias de seguridad retenidas por fichero de save (1-50). */
+    fun setBackupsKept(keep: Int) {
+        DesktopConfig.backupsKept = keep
+        saveBackups.keepPerFile = DesktopConfig.backupsKept
     }
 
     /** Versiones de respaldo de un ROM (más recientes primero). */

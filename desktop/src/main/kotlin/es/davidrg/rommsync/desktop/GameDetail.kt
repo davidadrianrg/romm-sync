@@ -375,7 +375,9 @@ private fun RomSyncConfigSection(card: GameCard, state: DesktopAppState, romsVer
                 Column(Modifier.weight(1f)) {
                     Text(v.fileName, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        "${formatTimestamp(v.timestamp)} · ${formatBytes(v.sizeBytes)}",
+                        "${formatTimestamp(v.timestamp)} · ${formatBytes(v.sizeBytes)}${
+                            if (v.fromServer) " · " + tr("game.backups.origin_romm") else ""
+                        }",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

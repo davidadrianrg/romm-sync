@@ -56,6 +56,7 @@ class SaveSyncWorker(
             syncedHashStore = SyncedHashStore(applicationContext),
             backupManager = es.davidrg.rommsync.core.sync.SaveBackupManager(
                 java.io.File(applicationContext.filesDir, "save-backups"),
+                keepPerFile = dataStore.getBackupKeptBlocking(),
             ),
             conflictPolicy = es.davidrg.rommsync.core.sync.ConflictPolicy.fromId(
                 dataStore.getConflictPolicyBlocking(),

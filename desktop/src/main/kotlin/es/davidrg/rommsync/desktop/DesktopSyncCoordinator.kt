@@ -101,8 +101,22 @@ class DesktopSyncCoordinator(
         engine(api, deviceId).resolveConflict(romId, fileName, resolution)
     }
 
+    /**
+     * Restaura una copia de seguridad. Con servidor configurado, el motor
+     * respalda antes la copia local, restaura y sube la versión restaurada a
+     * RomM; sin servidor (offline) restaura solo en local.
+     */
     suspend fun restoreBackup(romId: Int, fileName: String, backupFile: File): Boolean =
         withContext(Dispatchers.IO) {
+            val serverUrl = config.serverUrl
+            val apiKey = config.apiKey
+            if (serverUrl.isNotEmpty() && apiKey.isNotEmpty()) {
+                val api = NetworkModule.createApiService(serverUrl, apiKey)
+                val deviceId = ensureDeviceRegistered(api)
+                if (deviceId != null) {
+                    return@withContext engine(api, deviceId).restoreBackup(romId, fileName, backupFile).isSuccess
+                }
+            }
             val rom = roms().find { it.romId == romId } ?: return@withContext false
             val cfg = platforms()[rom.platformSlug]
             restoreSaveBackup(
@@ -135,6 +149,7 @@ class DesktopSyncCoordinator(
             hashStore = hashStore,
             backupManager = backupManager,
             conflictPolicy = conflictPolicy,
+            backupsKept = config.backupsKept,
             log = { println(it) },
             warn = { msg, t -> println(if (t != null) "$msg: ${t.message}" else msg) },
         )
