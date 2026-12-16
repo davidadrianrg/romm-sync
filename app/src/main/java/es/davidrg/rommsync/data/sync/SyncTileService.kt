@@ -1,5 +1,6 @@
 package es.davidrg.rommsync.data.sync
 
+import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import es.davidrg.rommsync.core.i18n.tr
@@ -15,7 +16,10 @@ class SyncTileService : TileService() {
         super.onStartListening()
         qsTile?.apply {
             state = Tile.STATE_ACTIVE
-            subtitle = tr("android.tile.sync")
+            // Tile.setSubtitle existe desde API 29
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                subtitle = tr("android.tile.sync")
+            }
             updateTile()
         }
     }

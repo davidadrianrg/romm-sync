@@ -106,6 +106,12 @@ interface RomMApiService {
         @Query("device_id") deviceId: String? = null,
         @Query("slot") slot: String? = null,
         @Query("overwrite") overwrite: Boolean = true,
+        /**
+         * MD5 hex del blob subido tal como lo guarda RomM. Sin esto el
+         * servidor deja `last_sync_hash = null` para el device y el siguiente
+         * negotiate lo considera «cambió el cliente» → falsos conflictos.
+         */
+        @Query("content_hash") contentHash: String? = null,
     ): ResponseBody
 
     /**

@@ -12,6 +12,7 @@ import es.davidrg.rommsync.core.library.DiscEntry
 import es.davidrg.rommsync.core.library.MultiDiscGrouper
 import es.davidrg.rommsync.core.remote.NetworkModule
 import es.davidrg.rommsync.core.remote.RomMatcher
+import es.davidrg.rommsync.core.remote.RomBrowse
 import es.davidrg.rommsync.core.remote.RomMApiService
 import es.davidrg.rommsync.core.remote.dto.PlatformDto
 import es.davidrg.rommsync.core.remote.dto.RomDto
@@ -93,6 +94,7 @@ class DesktopAppState(private val scope: CoroutineScope) {
 
     /** Versionado local de saves (restaurables desde el detalle de juego). */
     val saveBackups = SaveBackupManager(File(DesktopConfig.configDir, "save-backups"))
+        .apply { keepPerFile = config.backupsKept }
 
     /** Fingerprints sellados por ROM (atajo del ciclo de sync). */
     private val hashStore = DesktopHashStore(File(DesktopConfig.configDir, "sync-hashes.properties"))
@@ -843,21 +845,8 @@ class DesktopAppState(private val scope: CoroutineScope) {
 
     private suspend fun fetchAllRoms(svc: RomMApiService, platformId: Int): List<RomDto> =
         withContext(Dispatchers.IO) {
-            val all = mutableListOf<RomDto>()
-            var offset = 0
-            while (true) {
-                val resp = svc.getRoms(
-                    mapOf(
-                        "platform_ids" to platformId.toString(),
-                        "limit" to "500",
-                        "offset" to offset.toString(),
-                    ),
-                )
-                all += resp.items
-                offset += resp.items.size
-                if (resp.items.size < 500) break
-            }
-            all
+            // Mismo orden de parámetros que usaba este módulo (sin order_by)
+            RomBrowse.fetchAllRoms(svc, platformId, orderByName = false)
         }
 
     // ── Saves: comprobar cambios (negociación sin ejecutar) ────────────
@@ -915,6 +904,12 @@ class DesktopAppState(private val scope: CoroutineScope) {
     fun setConflictPolicy(policy: ConflictPolicy) {
         _conflictPolicy.value = policy
         DesktopConfig.conflictPolicy = policy.id
+    }
+
+    /** Copias de seguridad retenidas por fichero de save (1-50). */
+    fun setBackupsKept(keep: Int) {
+        DesktopConfig.backupsKept = keep
+        saveBackups.keepPerFile = DesktopConfig.backupsKept
     }
 
     /** Versiones de respaldo de un ROM (más recientes primero). */

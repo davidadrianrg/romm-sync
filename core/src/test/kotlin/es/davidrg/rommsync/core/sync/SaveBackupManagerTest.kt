@@ -73,4 +73,51 @@ class SaveBackupManagerTest {
         assertNull(m.backup(3, "y.sav", File(tmp.root, "nope")))
         assertTrue(m.versions(3).isEmpty())
     }
+    @Test
+    fun `default retention keeps the newest 10 per save file`() {
+        val m = SaveBackupManager(tmp.newFolder())
+        assertEquals(SaveBackupManager.DEFAULT_KEEP_PER_FILE, m.keepPerFile)
+        repeat(12) { i -> m.backup(1, "a.sav", source("v$i")) }
+        val versions = m.versions(1, "a.sav")
+        assertEquals(10, versions.size)
+        assertEquals("v11", versions.first().backupFile.readText())
+        assertEquals("v2", versions.last().backupFile.readText())
+    }
+
+    @Test
+    fun `backups record their origin and never collide within the same millisecond`() {
+        val m = manager(keep = 10)
+        val server = m.backup(9, "a.sav", source("srv"), SaveBackupManager.ORIGIN_ROMM)!!
+        val device = m.backup(9, "a.sav", source("dev"), SaveBackupManager.ORIGIN_DEVICE)!!
+        val device2 = m.backup(9, "a.sav", source("dev2"), SaveBackupManager.ORIGIN_DEVICE)!!
+        assertTrue(server.name != device.name && device.name != device2.name)
+        val versions = m.versions(9, "a.sav")
+        assertEquals(3, versions.size)
+        assertEquals(1, versions.count { it.fromServer })
+        assertEquals(setOf("srv", "dev", "dev2"), versions.map { it.backupFile.readText() }.toSet())
+    }
+
+    @Test
+    fun `legacy backups without origin suffix still load as device copies`() {
+        val root = tmp.newFolder()
+        val m = SaveBackupManager(root)
+        val dir = File(root, "10").apply { mkdirs() }
+        File(dir, "Gex.srm.1700000000000.bak").writeText("legacy")
+        File(dir, "index.properties").writeText("f.Gex.srm.1700000000000.bak=Gex.srm\n")
+        val v = m.versions(10).single()
+        assertEquals("Gex.srm", v.fileName)
+        assertEquals(1700000000000L, v.timestamp)
+        assertEquals(SaveBackupManager.ORIGIN_DEVICE, v.origin)
+        assertEquals("legacy", v.backupFile.readText())
+    }
+
+    @Test
+    fun `clear removes all backups of one rom only`() {
+        val m = manager()
+        m.backup(1, "x.sav", source("1"))
+        m.backup(2, "x.sav", source("2"))
+        m.clear(1)
+        assertTrue(m.versions(1).isEmpty())
+        assertEquals(1, m.versions(2).size)
+    }
 }

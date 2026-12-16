@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package es.davidrg.rommsync.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
@@ -640,12 +642,31 @@ fun ConfigScreen() {
                     val conflictPolicy by viewModel.conflictPolicy.collectAsState()
                     Text(tr("android.config.conflict_policy_prompt"), style = MaterialTheme.typography.bodyMedium)
                     Spacer(modifier = Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         es.davidrg.rommsync.core.sync.ConflictPolicy.entries.forEach { p ->
                             FilterChip(
                                 selected = conflictPolicy == p.id,
                                 onClick = { viewModel.setConflictPolicy(p.id) },
                                 label = { Text(p.displayName, style = MaterialTheme.typography.labelSmall) },
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    val backupKept by viewModel.backupKept.collectAsState()
+                    Text(tr("android.config.backups_kept_prompt"), style = MaterialTheme.typography.bodyMedium)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        listOf(3, 5, 10, 20).forEach { n ->
+                            FilterChip(
+                                selected = backupKept == n,
+                                onClick = { viewModel.setBackupKept(n) },
+                                label = { Text(n.toString(), style = MaterialTheme.typography.labelSmall) },
                             )
                         }
                     }

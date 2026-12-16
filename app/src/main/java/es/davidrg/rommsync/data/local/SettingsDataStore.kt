@@ -58,6 +58,7 @@ class SettingsDataStore(private val context: Context) {
         val SYNC_CHARGING_ONLY = booleanPreferencesKey("sync_charging_only")
         val SKIPPED_VERSION = stringPreferencesKey("skipped_version")
         val CONFLICT_POLICY = stringPreferencesKey("conflict_policy")
+        val BACKUP_KEPT = intPreferencesKey("backup_kept")
         val ESDE_DATA_DIR = stringPreferencesKey("esde_data_dir")
         val RETROHRAI_MEDIA_PATH = stringPreferencesKey("retrohrai_media_path")
         val LANGUAGE = stringPreferencesKey("language")
@@ -276,12 +277,22 @@ class SettingsDataStore(private val context: Context) {
         context.dataStore.data.first()[CONFLICT_POLICY] ?: "ask"
     }
 
+    /** Copias de seguridad retenidas por fichero de save (1-50, por defecto 10). */
+    suspend fun setBackupKept(keep: Int) {
+        context.dataStore.edit { it[BACKUP_KEPT] = keep.coerceIn(1, 50) }
+    }
+
+    fun getBackupKeptBlocking(): Int = runBlocking {
+        (context.dataStore.data.first()[BACKUP_KEPT] ?: 10).coerceIn(1, 50)
+    }
+
     // ── Flows reactivos de los nuevos ajustes ─────────────────────────
 
     val syncWifiOnly: Flow<Boolean> = context.dataStore.data.map { it[SYNC_WIFI_ONLY] ?: false }
     val syncChargingOnly: Flow<Boolean> = context.dataStore.data.map { it[SYNC_CHARGING_ONLY] ?: false }
     val skippedVersion: Flow<String> = context.dataStore.data.map { it[SKIPPED_VERSION] ?: "" }
     val conflictPolicy: Flow<String> = context.dataStore.data.map { it[CONFLICT_POLICY] ?: "ask" }
+    val backupKept: Flow<Int> = context.dataStore.data.map { (it[BACKUP_KEPT] ?: 10).coerceIn(1, 50) }
 
     suspend fun setRetroArchBasePath(path: String) {
         context.dataStore.edit { it[RETROARCH_BASE_PATH] = path.trimEnd('/') }

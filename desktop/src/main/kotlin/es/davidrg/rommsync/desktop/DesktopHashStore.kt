@@ -1,5 +1,6 @@
 package es.davidrg.rommsync.desktop
 
+import es.davidrg.rommsync.core.sync.SyncHashStore
 import java.io.File
 import java.util.Properties
 
@@ -11,7 +12,7 @@ import java.util.Properties
  * Formato: properties en ~/.config/romm-sync/sync-hashes.properties
  *   fp.<romId> = fingerprint
  */
-class DesktopHashStore(private val file: File) {
+class DesktopHashStore(private val file: File) : SyncHashStore {
 
     private val props = Properties()
 
@@ -27,10 +28,19 @@ class DesktopHashStore(private val file: File) {
         }
     }
 
-    fun getFingerprint(romId: Int): String? = props.getProperty("fp.$romId")
+    override fun getFingerprint(romId: Int): String? = props.getProperty("fp.$romId")
 
-    fun setFingerprint(romId: Int, fingerprint: String) {
+    override fun setFingerprint(romId: Int, fingerprint: String) {
         props["fp.$romId"] = fingerprint
         persist()
     }
+
+    /** Hash del último save sincronizado (mismo uso que en Android). */
+    override fun setSyncedHash(romId: Int, fileName: String, hash: String) {
+        props["h.$romId.$fileName"] = hash
+        persist()
+    }
+
+    fun getSyncedHash(romId: Int, fileName: String): String? =
+        props.getProperty("h.$romId.$fileName")
 }

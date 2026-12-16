@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.loadImageBitmap
 import androidx.compose.ui.unit.dp
+import es.davidrg.rommsync.core.remote.RomBrowse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.FileInputStream
@@ -54,12 +55,8 @@ fun CoverImage(
 }
 
 /** Resuelve una URL absoluta o una ruta relativa del servidor RomM. */
-fun resolveMediaUrl(absoluteUrl: String?, relativePath: String?, serverUrl: String): String? = when {
-    !absoluteUrl.isNullOrBlank() -> absoluteUrl
-    !relativePath.isNullOrBlank() && serverUrl.isNotBlank() ->
-        serverUrl.trimEnd('/') + "/" + relativePath.removePrefix("/")
-    else -> null
-}
+fun resolveMediaUrl(absoluteUrl: String?, relativePath: String?, serverUrl: String): String? =
+    RomBrowse.resolveMediaUrl(absoluteUrl, relativePath, serverUrl)
 
 @Composable
 private fun CoverPlaceholder(aspectRatio: Float) {

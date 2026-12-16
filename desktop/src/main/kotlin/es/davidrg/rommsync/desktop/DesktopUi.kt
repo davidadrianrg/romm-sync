@@ -1568,6 +1568,26 @@ fun SettingsScreen(state: DesktopAppState) {
                     )
                 }
             }
+            Spacer(Modifier.height(10.dp))
+            var backupsKept by remember { mutableStateOf(DesktopConfig.backupsKept) }
+            Text(
+                tr("settings.saves.backups_kept_prompt"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(3, 5, 10, 20).forEach { n ->
+                    FilterChip(
+                        selected = backupsKept == n,
+                        onClick = {
+                            state.setBackupsKept(n)
+                            backupsKept = DesktopConfig.backupsKept
+                        },
+                        label = { Text(n.toString()) },
+                    )
+                }
+            }
             Text(
                 tr("settings.saves.backup_hint"),
                 style = MaterialTheme.typography.bodySmall,

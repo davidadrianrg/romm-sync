@@ -23,8 +23,9 @@ class SaveBackupRestorer(
     fun versions(romId: Int): List<SaveBackupManager.BackupVersion> =
         backupManager.versions(romId)
 
-    suspend fun restore(romId: Int, fileName: String, backupFile: File): Boolean =
-        SyncCoordinator(
+    suspend fun restore(romId: Int, fileName: String, backupFile: File): Boolean {
+        backupManager.keepPerFile = settingsDataStore.getBackupKeptBlocking()
+        return SyncCoordinator(
             settingsDataStore = settingsDataStore,
             romDao = romDao,
             platformDao = platformDao,
@@ -32,4 +33,5 @@ class SaveBackupRestorer(
             backupManager = backupManager,
             appContext = context,
         ).restoreBackup(romId, fileName, backupFile)
+    }
 }
