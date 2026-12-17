@@ -3,6 +3,9 @@ package es.davidrg.rommsync.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import es.davidrg.rommsync.BuildConfig
+import es.davidrg.rommsync.core.auth.DeviceAuthRequest
+import es.davidrg.rommsync.core.auth.QrLoginState
+import es.davidrg.rommsync.core.auth.runQrLogin
 import es.davidrg.rommsync.core.i18n.tr
 import es.davidrg.rommsync.data.local.ServerConfig
 import es.davidrg.rommsync.data.repository.RomRepository
@@ -181,6 +184,39 @@ class ConfigViewModel(
 
     fun dismissScanResult() {
         _scanState.value = LibraryScanState.Idle
+    }
+
+    // ── Login con QR (device auth de RomM) ─────────────────────────────
+
+    private val _qrLogin = MutableStateFlow<QrLoginState>(QrLoginState.Idle)
+    val qrLogin: StateFlow<QrLoginState> = _qrLogin.asStateFlow()
+    private var qrJob: kotlinx.coroutines.Job? = null
+
+    fun startQrLogin(serverUrl: String) {
+        qrJob?.cancel()
+        qrJob = viewModelScope.launch {
+            val req = DeviceAuthRequest(
+                clientDeviceIdentifier = settingsRepository.clientDeviceId(),
+                name = "RomM Sync (${android.os.Build.MODEL})",
+                platform = "android",
+                clientVersion = BuildConfig.VERSION_NAME,
+            )
+            runQrLogin(serverUrl, req, onState = { _qrLogin.value = it }, onApproved = { origin, token ->
+                settingsRepository.setServerUrl(origin)
+                settingsRepository.setApiKey(token.accessToken)
+                romRepository?.configureApi(origin, token.accessToken)
+            })
+        }
+    }
+
+    fun cancelQrLogin() {
+        qrJob?.cancel()
+        _qrLogin.value = QrLoginState.Idle
+    }
+
+    /** Olvida servidor y token de RomM; los juegos descargados se conservan. */
+    fun disconnectRomM() {
+        viewModelScope.launch { settingsRepository.disconnectRomM() }
     }
 
     fun setServerUrl(url: String) {

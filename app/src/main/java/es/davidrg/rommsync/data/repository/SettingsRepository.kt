@@ -17,6 +17,8 @@ class SettingsRepository(private val dataStore: SettingsDataStore) {
 
     suspend fun setServerUrl(url: String) = dataStore.setServerUrl(url)
     suspend fun setApiKey(key: String) = dataStore.setApiKey(key)
+    suspend fun clientDeviceId(): String = dataStore.clientDeviceId()
+    suspend fun disconnectRomM() = dataStore.disconnectRomM()
     suspend fun setRomsRootPath(path: String) = dataStore.setRomsRootPath(path)
     suspend fun setSecondaryRomsPath(path: String) = dataStore.setSecondaryRomsPath(path)
     suspend fun setDualRomsPathsEnabled(enabled: Boolean) = dataStore.setDualRomsPathsEnabled(enabled)
