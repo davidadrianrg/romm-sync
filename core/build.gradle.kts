@@ -20,6 +20,10 @@ dependencies {
     api(libs.moshi)
     api(libs.moshi.kotlin)
 
+    // QR (device auth login): vendido localmente para no depender de Maven
+    // Central en CI (429/404 intermitentes). Apache-2.0, redistribuible.
+    api(files("../libs/zxing-core-3.5.3.jar"))
+
     // Coroutines
     api(libs.kotlinx.coroutines.core)
 

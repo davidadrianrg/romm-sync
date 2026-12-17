@@ -1332,10 +1332,10 @@ private fun SyncStatusCard(
 @Composable
 fun SettingsScreen(state: DesktopAppState) {
     val serverUrl = remember { mutableStateOf(state.config.serverUrl) }
-    val apiKey = remember { mutableStateOf(state.config.apiKey) }
     val romsRoot = remember { mutableStateOf(state.config.romsRoot) }
     val connected by state.connected.collectAsState()
-    var showApiKey by remember { mutableStateOf(false) }
+    val qrState by state.qrLogin.collectAsState()
+    var showQrDialog by remember { mutableStateOf(false) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).widthIn(max = SettingsMaxWidth),
@@ -1377,36 +1377,12 @@ fun SettingsScreen(state: DesktopAppState) {
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                apiKey.value,
-                { apiKey.value = it },
-                label = { Text(tr("settings.server.api_key")) },
-                singleLine = true,
-                visualTransformation = if (showApiKey) {
-                    androidx.compose.ui.text.input.VisualTransformation.None
-                } else {
-                    PasswordVisualTransformation()
-                },
-                trailingIcon = {
-                    IconButton(onClick = { showApiKey = !showApiKey }) {
-                        Icon(
-                            if (showApiKey) AppIcons.VisibilityOff else AppIcons.Visibility,
-                            contentDescription = if (showApiKey) tr("settings.server.hide_api_key") else tr("common.show"),
-                        )
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Button(
-                    onClick = {
-                        state.config.romsRoot = romsRoot.value
-                        state.connect(serverUrl.value, apiKey.value)
-                    },
-                    enabled = serverUrl.value.isNotBlank() && apiKey.value.isNotBlank(),
-                ) { Text(tr("settings.server.save_and_connect")) }
+                    onClick = { showQrDialog = true; state.startQrLogin(serverUrl.value) },
+                    enabled = serverUrl.value.isNotBlank(),
+                ) { Text(tr("romm.connect_qr")) }
                 Spacer(Modifier.width(12.dp))
                 if (connected) {
                     Icon(
@@ -1418,6 +1394,31 @@ fun SettingsScreen(state: DesktopAppState) {
                     Spacer(Modifier.width(6.dp))
                     Text(tr("settings.server.connected"), color = MaterialTheme.colorScheme.secondary)
                 }
+            }
+            Text(
+                tr("romm.qr.hint"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            if (connected) {
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.material3.OutlinedButton(
+                    onClick = {
+                        state.config.romsRoot = romsRoot.value
+                        state.disconnectRomM()
+                        serverUrl.value = ""
+                    },
+                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) { Text(tr("romm.disconnect")) }
+                Text(
+                    tr("romm.disconnect_hint"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
             }
         }
 
@@ -1710,6 +1711,22 @@ fun SettingsScreen(state: DesktopAppState) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+
+    if (showQrDialog) {
+        QrLoginDialog(
+            state = qrState,
+            onRetry = { state.startQrLogin(serverUrl.value) },
+            onClose = { state.cancelQrLogin(); showQrDialog = false },
+        )
+        // Conectado: cerrar solo tras mostrar el éxito un instante.
+        LaunchedEffect(qrState) {
+            if (qrState is es.davidrg.rommsync.core.auth.QrLoginState.Success) {
+                delay(1200)
+                state.cancelQrLogin()
+                showQrDialog = false
+            }
         }
     }
 }

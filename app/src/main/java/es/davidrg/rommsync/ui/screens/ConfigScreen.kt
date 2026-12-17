@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.QrCode
 import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Language
@@ -108,8 +109,8 @@ fun ConfigScreen() {
     rememberNotificationPermissionState()
 
     var serverUrl by remember { mutableStateOf("") }
-    var apiKey by remember { mutableStateOf("") }
-    var apiKeyVisible by remember { mutableStateOf(false) }
+    var showQrDialog by remember { mutableStateOf(false) }
+    val qrState by viewModel.qrLogin.collectAsState()
 
     // ── Folder picker dialog state ───────────────────────────────────────
     var showRomsPicker by remember { mutableStateOf(false) }
@@ -117,9 +118,8 @@ fun ConfigScreen() {
     var showEsdePicker by remember { mutableStateOf(false) }
     var showRetroHraiPicker by remember { mutableStateOf(false) }
 
-    LaunchedEffect(settings.serverUrl, settings.apiKey) {
+    LaunchedEffect(settings.serverUrl) {
         if (serverUrl.isEmpty() && settings.serverUrl.isNotEmpty()) serverUrl = settings.serverUrl
-        if (apiKey.isEmpty() && settings.apiKey.isNotEmpty()) apiKey = settings.apiKey
     }
 
     // Cargar ruta de datos de ES-DE
@@ -207,29 +207,59 @@ fun ConfigScreen() {
                     ),
                 )
                 Spacer(modifier = Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = apiKey,
-                    onValueChange = { apiKey = it },
-                    label = { Text(tr("settings.server.api_key")) },
-                    placeholder = { Text("rmm_...") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    visualTransformation = if (apiKeyVisible) {
-                        VisualTransformation.None
-                    } else {
-                        PasswordVisualTransformation()
-                    },
-                    trailingIcon = {
-                        IconButton(onClick = { apiKeyVisible = !apiKeyVisible }) {
-                            Icon(
-                                imageVector = if (apiKeyVisible) Icons.Filled.VisibilityOff
-                                              else Icons.Filled.Visibility,
-                                contentDescription = tr("android.config.api_key_toggle"),
-                            )
-                        }
-                    },
+                Button(
+                    onClick = { showQrDialog = true; viewModel.startQrLogin(serverUrl) },
+                    enabled = serverUrl.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Icon(
+                        Icons.Outlined.QrCode,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text(tr("romm.connect_qr"))
+                }
+                Text(
+                    tr("romm.qr.hint"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
                 )
+                if (settings.isConfigured) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Outlined.CheckCircle,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text(
+                            tr("android.config.server_configured"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { viewModel.disconnectRomM(); serverUrl = "" },
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error,
+                        ),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                    ) { Text(tr("romm.disconnect")) }
+                    Text(
+                        tr("romm.disconnect_hint"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
             }
 
             // ── Almacenamiento ──────────────────────────────────────────
@@ -327,7 +357,7 @@ fun ConfigScreen() {
 
                 val isScanning = scanState is LibraryScanState.Scanning
                 FilledTonalButton(
-                    onClick = { viewModel.scanLibrary(serverUrl, apiKey) },
+                    onClick = { viewModel.scanLibrary(serverUrl, settings.apiKey) },
                     modifier = Modifier.fillMaxWidth(),
                     enabled = settings.isConfigured && !isScanning,
                 ) {
@@ -892,24 +922,6 @@ fun ConfigScreen() {
                 }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
-
-            // ── Guardar ─────────────────────────────────────────────────
-            Button(
-                onClick = {
-                    viewModel.setServerUrl(serverUrl)
-                    viewModel.setApiKey(apiKey)
-                    container.configureApi(serverUrl, apiKey)
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                shape = RoundedCornerShape(14.dp),
-                enabled = serverUrl.isNotBlank() && apiKey.isNotBlank(),
-            ) {
-                Text(tr("android.config.save_button"), style = MaterialTheme.typography.labelLarge)
-            }
-
             if (settings.isConfigured) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -929,6 +941,23 @@ fun ConfigScreen() {
                         color = MaterialTheme.colorScheme.secondary,
                     )
                 }
+            }
+        }
+    }
+
+    // ── Login con QR ─────────────────────────────────────────────────────
+    if (showQrDialog) {
+        QrLoginDialog(
+            state = qrState,
+            onRetry = { viewModel.startQrLogin(serverUrl) },
+            onClose = { viewModel.cancelQrLogin(); showQrDialog = false },
+        )
+        // Conectado: cerrar solo tras mostrar el éxito un instante.
+        LaunchedEffect(qrState) {
+            if (qrState is es.davidrg.rommsync.core.auth.QrLoginState.Success) {
+                kotlinx.coroutines.delay(1200)
+                viewModel.cancelQrLogin()
+                showQrDialog = false
             }
         }
     }

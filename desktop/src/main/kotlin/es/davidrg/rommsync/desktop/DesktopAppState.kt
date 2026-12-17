@@ -1,5 +1,8 @@
 package es.davidrg.rommsync.desktop
 
+import es.davidrg.rommsync.core.auth.DeviceAuthRequest
+import es.davidrg.rommsync.core.auth.QrLoginState
+import es.davidrg.rommsync.core.auth.runQrLogin
 import es.davidrg.rommsync.core.i18n.tr
 import es.davidrg.rommsync.core.remote.dto.SaveDto
 import es.davidrg.rommsync.core.remote.dto.SearchRomDto
@@ -172,6 +175,44 @@ class DesktopAppState(private val scope: CoroutineScope) {
         val svc = NetworkModule.createApiService(serverUrl, apiKey)
         api = svc
         refreshPlatforms(silent)
+    }
+
+    // ── Login con QR (device auth de RomM) ──────────────────────────────
+
+    private val _qrLogin = MutableStateFlow<QrLoginState>(QrLoginState.Idle)
+    val qrLogin: StateFlow<QrLoginState> = _qrLogin
+    private var qrJob: Job? = null
+
+    fun startQrLogin(serverUrl: String) {
+        qrJob?.cancel()
+        qrJob = scope.launch {
+            val host = runCatching { java.net.InetAddress.getLocalHost().hostName }.getOrNull() ?: "linux"
+            val req = DeviceAuthRequest(
+                clientDeviceIdentifier = config.clientDeviceId,
+                name = "RomM Sync ($host)",
+                platform = "linux",
+                clientVersion = DesktopConfig.appVersion,
+            )
+            runQrLogin(serverUrl, req, onState = { _qrLogin.value = it }, onApproved = { origin, token ->
+                connect(origin, token.accessToken)
+            })
+        }
+    }
+
+    fun cancelQrLogin() {
+        qrJob?.cancel()
+        _qrLogin.value = QrLoginState.Idle
+    }
+
+    /** Olvida servidor y token de RomM; los juegos descargados se conservan. */
+    fun disconnectRomM() {
+        config.serverUrl = ""
+        config.apiKey = ""
+        config.deviceId = null
+        api = null
+        _connected.value = false
+        _platforms.value = emptyList()
+        _roms.value = emptyList()
     }
 
     private fun refreshPlatforms(silent: Boolean = false) {

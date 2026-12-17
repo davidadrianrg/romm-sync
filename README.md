@@ -35,7 +35,7 @@ Cross-platform client for RomM servers: browse your library, download ROMs strai
    chmod +x RomM-Sync-v*-linux-*.AppImage
    ./RomM-Sync-v*-linux-x86_64.AppImage
    ```
-3. The first time it asks for the server URL, API Key and ROMs folder; it is saved for next time.
+3. The first time it asks for the server URL, you sign in by scanning a QR code with your RomM session, and you pick the ROMs folder; it is saved for next time.
 
 > The AppImage bundles the jlinked Java runtime inside (~70 MB): you don't need to install Java or anything else.
 
@@ -61,16 +61,16 @@ keyPassword=***
 
 | What | Value |
 |---|---|
-| **Server URL** | `https://romm.yourdomain.com` (your RomM 4.9+ instance for sync) |
-| **API Key** | `rmm_...` token from *RomM → User → API Keys* |
+| **Server URL** | `https://romm.yourdomain.com` (RomM 5.5+ for QR sign-in; 4.9+ for sync) |
+| **Sign in** | **Connect with QR** — scan the code (or open the approval page in a browser where you're signed in to RomM) and approve the device |
 | **ROMs directory** | `/storage/emulated/0/ROMs` (or your microSD) |
 
 The app requests the **"All files access"** permission — it needs it to write ROMs into the folders your emulator/frontend expects, without copying or moving anything manually.
 
 <details>
-<summary><b>Why an API Key and not username/password?</b></summary>
+<summary><b>Why QR (device login) instead of a password or API token?</b></summary>
 
-RomM supports OAuth/OIDC login behind proxies (Authentik, Authelia...), which usually breaks non-web clients with redirects and CSRF tokens. The API Key is a long per-user token that always works, whatever your web authentication setup.
+The app uses RomM's device authorization flow: you approve it from an already signed-in RomM web session (scan the QR or open the approval link). The app never sees your password and no token has to be copied by hand, so it keeps working behind OAuth/OIDC proxies (Authentik, Authelia...) where non-web clients usually break on redirects and CSRF tokens. The issued token is bound to a device and can be revoked from RomM's connected devices.
 </details>
 
 ## ✨ What the app does

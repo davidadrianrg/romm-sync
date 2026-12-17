@@ -59,6 +59,8 @@ class SettingsDataStore(private val context: Context) {
         val SKIPPED_VERSION = stringPreferencesKey("skipped_version")
         val CONFLICT_POLICY = stringPreferencesKey("conflict_policy")
         val BACKUP_KEPT = intPreferencesKey("backup_kept")
+        /** Id estable de esta instalación ante el device auth (login QR). */
+        val CLIENT_DEVICE_ID = stringPreferencesKey("client_device_id")
         val ESDE_DATA_DIR = stringPreferencesKey("esde_data_dir")
         val RETROHRAI_MEDIA_PATH = stringPreferencesKey("retrohrai_media_path")
         val LANGUAGE = stringPreferencesKey("language")
@@ -219,6 +221,25 @@ class SettingsDataStore(private val context: Context) {
     suspend fun setApiKey(key: String) {
         securePrefs.edit().putString(SECURE_KEY_API_KEY, key).apply()
         _apiKeyFlow.value = key
+    }
+
+    /** Identificador estable de esta instalación para el login por QR. */
+    suspend fun clientDeviceId(): String {
+        val existing = context.dataStore.data.first()[CLIENT_DEVICE_ID]
+        if (!existing.isNullOrBlank()) return existing
+        val id = "romm-sync-android-" + java.util.UUID.randomUUID()
+        context.dataStore.edit { it[CLIENT_DEVICE_ID] = id }
+        return id
+    }
+
+    /** Olvida servidor y token (y el registro de dispositivo de sync). */
+    suspend fun disconnectRomM() {
+        setServerUrl("")
+        setApiKey("")
+        context.dataStore.edit {
+            it.remove(DEVICE_ID)
+            it.remove(DEVICE_ID_STRING)
+        }
     }
 
     suspend fun setRomsRootPath(path: String) {

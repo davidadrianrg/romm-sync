@@ -23,6 +23,11 @@ object DesktopConfig {
         get() = prefs.get("device_id", null)
         set(v) = if (v == null) prefs.remove("device_id") else prefs.put("device_id", v)
 
+    /** Stable id the RomM server lists under "connected devices" for the QR login. */
+    val clientDeviceId: String
+        get() = prefs.get("client_device_id", null) ?: ("romm-sync-desktop-" + java.util.UUID.randomUUID())
+            .also { prefs.put("client_device_id", it) }
+
     val configDir: File
         get() = File(System.getProperty("user.home"), ".config/romm-sync").also { it.mkdirs() }
 
@@ -93,5 +98,5 @@ object DesktopConfig {
         set(v) = prefs.put("manual_downloaded", v)
 
     /** Versión de la app desktop (para el comprobador de actualizaciones). */
-    const val appVersion: String = "0.9.1"
+    const val appVersion: String = "0.9.2"
 }
