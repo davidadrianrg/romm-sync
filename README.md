@@ -1,54 +1,166 @@
 <div align="center">
 
-# 🎮 RomM Sync — Android & Linux
+<img src="docs/screenshots/icon.png" width="116" alt="RomM Sync icon">
 
-🌐 **English** · [Español](README.es.md)
+# RomM Sync
 
-**Download and sync your [RomM](https://github.com/rommapp/romm) library on Android and Linux.**
+**Your RomM library and your save files, on every screen you play on.**
 
-Cross-platform client for RomM servers: browse your library, download ROMs straight into the folder structure of your favorite frontend, and keep save files synced across all your devices — Android handheld, Steam Deck, PC.
+Android handhelds, Steam Deck and desktop Linux — one library, one set of saves, no manual copying.
 
-- **Android** (Kotlin + Jetpack Compose): native APK, optimized for handheld consoles (Anbernic, Retroid Pocket...) with a touchscreen: dark UI, large buttons and finger-friendly navigation.
-- **Linux** (Compose Desktop): self-contained AppImage for **x86_64** (SteamOS, Steam Deck, PCs) and **aarch64** (Raspberry Pi 5, ARM handhelds) with the Java runtime bundled in — nothing to install.
+[![Latest release](https://img.shields.io/github/v/release/davidadrianrg/romm-sync?style=flat-square&label=latest%20release)](https://github.com/davidadrianrg/romm-sync/releases/latest)
+![Platforms](https://img.shields.io/badge/platforms-Android%208%2B%20%7C%20Linux%20x86__64%20%2B%20aarch64-2ea44f?style=flat-square)
+![Kotlin](https://img.shields.io/badge/Kotlin%20multiplatform-Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
+![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
+
+[English](README.md) · [Español](README.es.md)
 
 </div>
 
 ---
 
-## 📥 Installation
+**RomM Sync** is a free, open-source client for [RomM](https://github.com/rommapp/romm) that does three jobs properly:
 
-### Option A — Android (recommended)
+- **Download your ROMs** straight into the folder structure your emulators and frontends expect — with a queue, resume, hash checks and Wi‑Fi-only mode.
+- **Keep your saves in sync** between your handheld, your PC and your RomM server using RomM's Device Sync Protocol — with real conflict handling, versioned backups and one-tap restore.
+- **Tidy up your frontend** by exporting ES-DE gamelists or RetroHRAI media from the same library.
 
-1. Download `RomM-Sync-vX.Y.Z-android.apk` from [GitHub Releases](https://github.com/davidadrianrg/romm-sync/releases/latest).
-2. Configure your server (see below).
-3. In **Settings → Updates**, tap *Check for updates* whenever you want to check for a new version. The app downloads the APK and launches the Android installer — without leaving the app.
+It runs natively on **Android** (phone or handheld) and on **Linux** (x86_64 and aarch64 AppImage with the Java runtime bundled). Both apps share the same Kotlin core, so library, downloads and save sync behave identically everywhere.
 
-> ⚠️ The first time, Android will ask you to grant RomM Sync the **"Install unknown apps"** permission. It is the standard permission for any app to self-update outside the Play Store.
+<p align="center">
+  <img src="docs/screenshots/desktop-platforms.png" alt="RomM Sync for Linux — platforms dashboard" width="860">
+</p>
 
-### Option B — Linux (AppImage)
+<p align="center">
+  <img src="docs/screenshots/android-library.png" alt="Android library with covers" width="190">
+  &nbsp;
+  <img src="docs/screenshots/android-sync.png" alt="Android save sync screen" width="190">
+  &nbsp;
+  <img src="docs/screenshots/android-qr-login.png" alt="Sign in with QR" width="190">
+  &nbsp;
+  <img src="docs/screenshots/android-settings.png" alt="Server configured" width="190">
+</p>
 
-1. Download the AppImage for your architecture from [GitHub Releases](https://github.com/davidadrianrg/romm-sync/releases/latest):
-   - `RomM-Sync-vX.Y.Z-linux-x86_64.AppImage` — SteamOS, Steam Deck, most PCs
-   - `RomM-Sync-vX.Y.Z-linux-aarch64.AppImage` — Raspberry Pi 5, ARM handhelds
-2. Give it execute permission and run it:
-   ```bash
-   chmod +x RomM-Sync-v*-linux-*.AppImage
-   ./RomM-Sync-v*-linux-x86_64.AppImage
-   ```
-3. The first time it asks for the server URL, you sign in by scanning a QR code with your RomM session, and you pick the ROMs folder; it is saved for next time.
+<p align="center"><sub>Linux platforms dashboard · Android: library, save sync, QR sign-in, connected server</sub></p>
 
-> The AppImage bundles the jlinked Java runtime inside (~70 MB): you don't need to install Java or anything else.
+## What it does
 
-### Option C — Build from source
+### Library & downloads
+
+- Browse every platform on your RomM server with cover art, IGDB details and screenshots. Search the whole platform and filter **All / Missing / Downloaded**.
+- **Download queue** with 1–5 parallel downloads, cancel/retry, automatic resume after a dropped connection, streaming unzip for `.zip` ROMs, hash verification and a free-space check.
+- **Wi‑Fi only** downloads so mobile data is never touched.
+- **Scan library** finds games you already have on disk (for example copied from your PC) and marks them as downloaded.
+- **Upload a ROM you own** from your device to RomM.
+- **Shelf** view with your downloaded games, multi-disc titles grouped into a single entry.
+
+### Save sync that doesn't lose saves
+
+- Powered by RomM's [Device Sync Protocol](https://docs.romm.app/latest/developers/device-sync-protocol/): the server tells each device what to upload or download instead of blind file copying.
+- Works with the emulators people actually use — RetroArch, melonDS, PPSSPP, AetherSX2/NetherSX2, ARMSX2, ARMSX3, Dolphin, Azahar, Cemu, Eden, hakuX and native Android games — with per-platform overrides.
+- **Conflict policies**: ask every time, always keep local, always keep server, or **newest wins** (compares the local file's modification time with the server's timestamp; if the server date is unknown it falls back to asking).
+- **Backups before overwrite**: when a save is replaced, the previous copy is kept, and the app remembers whether it came from this device or from the server. The last 10 copies per file are kept by default (configurable: 3 / 5 / 10 / 20) and can be restored from the game's details — restoring also uploads the copy to RomM so your other devices get it.
+- **Automatic sync**: periodic background sync (with Wi‑Fi/charging constraints) and optional instant upload when a save changes, through a foreground watcher service.
+- Correct `content_hash` (MD5 of the uploaded blob) on every upload, so RomM and the app always agree on what changed.
+
+| Conflict policy | What happens |
+|---|---|
+| **Ask** (default) | Shows the conflict with both dates; you choose local or server |
+| **Always local** | Uploads this device's save; the server copy is backed up first |
+| **Always server** | Downloads the server save; the local copy is backed up first |
+| **Newest wins** | Keeps the most recently modified copy; asks if the server date is unknown |
+
+### Frontends & metadata
+
+- **ES-DE**: generates `gamelist.xml` files with a non-destructive merge, so your manual edits survive.
+- **RetroHRAI**: copies covers, fanart, logos and screenshots into the expected media tree.
+- Platform names, folder layouts and extensions follow the conventions of ES-DE and the emulators, so downloads land where your frontend already looks.
+
+### Desktop app
+
+- Platforms dashboard with ROM counts, visibility toggles and per-platform settings.
+- Library, Shelf, Downloads, Saves and Settings — same engine as Android, including conflict resolution, backups and ES-DE export.
+- Update check against GitHub Releases.
+
+### Sign-in, privacy & updates
+
+- **QR sign-in** using RomM's device authorization: enter your server URL, scan the QR with your phone (or open the approval page in a browser where you're already signed in to RomM), approve the device — done. No password and no API token to copy, and it keeps working behind Authentik/Authelia-style OAuth proxies. The token is bound to the device and can be revoked from RomM's connected devices; on Android it is stored in encrypted storage.
+- **No telemetry, no analytics, no third-party accounts.** Your data goes between your device and your server.
+- In-app update check from GitHub Releases: on Android the app downloads the APK and launches the installer; on Linux it points you to the AppImage.
+- English and Spanish UI.
+
+### Emulators supported for save sync
+
+| Platform | Default emulator | Alternatives |
+|---|---|---|
+| Retro (NES–N64, GBA, PSX, arcade…) | RetroArch | |
+| Nintendo DS | melonDS | RetroArch |
+| PSP | PPSSPP | RetroArch |
+| PS2 | ARMSX2 / AetherSX2 / NetherSX2 | RetroArch |
+| PS3 | ARMSX3 | RetroArch |
+| GameCube / Wii | Dolphin | RetroArch |
+| Nintendo 3DS | Azahar | RetroArch |
+| Wii U | Cemu | |
+| Switch | Eden | |
+| Xbox | hakuX | |
+| Native Android games | per-game folder | |
+
+> PS2 needs **Folder Memory Card** enabled in the emulator to sync per game.
+
+## Get started
+
+### 1. Install
+
+| Platform | Download from [Releases](https://github.com/davidadrianrg/romm-sync/releases/latest) | Notes |
+|---|---|---|
+| **Android** | `RomM-Sync-vX.Y.Z-android.apk` | Android 8.0 or newer. Allow "Install unknown apps" once if you want in-app updates. |
+| **Linux x86_64** | `RomM-Sync-vX.Y.Z-linux-x86_64.AppImage` | SteamOS, Steam Deck, most PCs |
+| **Linux aarch64** | `RomM-Sync-vX.Y.Z-linux-aarch64.AppImage` | Raspberry Pi 5, ARM handhelds |
+
+```bash
+chmod +x RomM-Sync-v*-linux-x86_64.AppImage
+./RomM-Sync-v*-linux-x86_64.AppImage
+```
+
+The AppImage bundles the Java runtime (~70 MB), so there is nothing else to install. If FUSE is not available on your system, run it with `APPIMAGE_EXTRACT_AND_RUN=1 ./RomM-Sync-...AppImage`.
+
+### 2. Connect your server
+
+1. Open **Settings → RomM server** and enter your server URL (`https://romm.example.com`).
+2. Tap **Connect with QR**. Scan the code with another device, or tap **Open approval page in the browser** on the device where you are signed in to RomM.
+3. Approve the device in RomM. The app receives its token and shows **Server configured**.
+4. Pick your ROMs folder (for example `/storage/emulated/0/ROMs` on Android) and grant **All files access** so the app can write where your emulators read.
+
+**Requirements**: Android 8.0+, or Linux x86_64/aarch64. RomM **4.9+** for save sync, and a server with **device authorization** for QR sign-in (the app tells you clearly if the server is too old). On Android the app also asks for notification access (download progress and background sync) and, optionally, to be excluded from battery optimisation so periodic sync is not killed.
+
+<details>
+<summary><b>Why QR sign-in instead of a password or API token?</b></summary>
+
+RomM Sync uses RomM's device authorization flow: you approve the device from an already signed-in RomM web session. The app never sees your password and no token has to be copied by hand, so it keeps working behind OAuth/OIDC proxies (Authentik, Authelia…) where non-web clients usually break on redirects and CSRF tokens. The issued token is bound to a device and can be revoked from RomM's connected devices.
+</details>
+
+<details>
+<summary><b>Permissions it uses and why</b></summary>
+
+| Permission | Reason |
+|---|---|
+| All files access | Write ROMs and metadata into the folders emulators read |
+| Install unknown apps | Only for in-app updates: installs the APK it downloads itself |
+| Notifications | Download progress and background sync |
+| Ignore battery optimization | Keeps the periodic sync alive |
+| Internet | Talk to your RomM server and check GitHub for updates |
+</details>
+
+## Build from source
 
 ```bash
 git clone https://github.com/davidadrianrg/romm-sync.git
 cd romm-sync
-./gradlew assembleDebug
-# APK → app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:assembleDebug                              # app/build/outputs/apk/debug/app-debug.apk
+./gradlew :desktop:packageReleaseUberJarForCurrentOS     # desktop/build/compose/jars/
 ```
 
-Requirements: JDK 17 and Android SDK (API 35). For the desktop: just JDK 17 (`./gradlew :desktop:packageReleaseUberJarForCurrentOS`). To sign your own release, create `keystore.properties` at the root (it's in `.gitignore`):
+Requirements: JDK 17 and Android SDK (API 35) for the Android app; JDK 17 is enough for the desktop app. To sign your own release, create `keystore.properties` at the root (it is in `.gitignore`):
 
 ```properties
 storeFile=/path/to/your.keystore
@@ -57,113 +169,57 @@ keyAlias=***
 keyPassword=***
 ```
 
-## ⚙️ Initial setup (2 minutes)
+Run the test suite with:
 
-| What | Value |
-|---|---|
-| **Server URL** | `https://romm.yourdomain.com` (RomM 5.5+ for QR sign-in; 4.9+ for sync) |
-| **Sign in** | **Connect with QR** — scan the code (or open the approval page in a browser where you're signed in to RomM) and approve the device |
-| **ROMs directory** | `/storage/emulated/0/ROMs` (or your microSD) |
-
-The app requests the **"All files access"** permission — it needs it to write ROMs into the folders your emulator/frontend expects, without copying or moving anything manually.
-
-<details>
-<summary><b>Why QR (device login) instead of a password or API token?</b></summary>
-
-The app uses RomM's device authorization flow: you approve it from an already signed-in RomM web session (scan the QR or open the approval link). The app never sees your password and no token has to be copied by hand, so it keeps working behind OAuth/OIDC proxies (Authentik, Authelia...) where non-web clients usually break on redirects and CSRF tokens. The issued token is bound to a device and can be revoked from RomM's connected devices.
-</details>
-
-## ✨ What the app does
-
-- **📚 Library** — Browse your RomM server with cover art, search and filters (all / missing / downloaded). Detects games already present on disk with *Scan library*.
-- **⬇️ Downloads** — Queue with configurable parallel downloads (1–5), automatic resume if the network drops, hash-based integrity verification and an out-of-space warning. *WiFi-only* option to avoid using data.
-- **💾 Save sync** — Your save files always up to date on every device, using RomM's [Device Sync Protocol](https://docs.romm.app/latest/developers/device-sync-protocol/) (v4.9+): upload what changed on the handheld, download what you played on the PC. Resolves conflicts explicitly instead of overwriting.
-- **🗂️ Metadata export** — Generates ES-DE `gamelist.xml` files or copies the media (covers, fanart, logos, screenshots) into the RetroHRAI structure.
-- **🔄 Auto-update** — Checks, downloads and installs new versions from GitHub Releases without uninstalling anything (see Installation).
-- **🖥️ Linux on par with Android** — The desktop app shares the theme ("Midnight Arcade"), library with cover art and full game details (screenshots, IGDB metadata), download queue with cancel/retry/resume, save sync with conflict resolution and ES-DE export with non-destructive merge.
-- **🌐 English & Spanish UI** — The interface is available in both English and Spanish.
-
-### Emulators supported for save sync
-
-| Platform | Emulator (default) |
-|---|---|
-| Retro (NES–N64, GBA, PSX...) | RetroArch |
-| Nintendo DS | melonDS |
-| PSP | PPSSPP |
-| PS2 | AetherSX2 / NetherSX2 |
-| GameCube / Wii | Dolphin |
-| 3DS | Azahar |
-| Wii U | Cemu |
-| Switch | Eden |
-| Native Android games | per-game configurable path |
-
-> 💡 PS2 requires enabling **Folder Memory Card** in the emulator to sync per game.
-
-## 🖼️ Permissions it uses and why
-
-| Permission | Reason |
-|---|---|
-| All files access | Write ROMs/metadata into the folders the emulators read |
-| Install unknown apps | Only if you use auto-update: it installs the APK it downloads itself |
-| Notifications | Download progress and background sync |
-| Ignore battery optimization | So the periodic sync isn't killed by the system |
-| Internet | Talk to your RomM server and to GitHub (check for updates) |
-
-No telemetry, no analytics, no accounts: your data goes from your device to **your** server.
-
-## 🏗️ Architecture (for contributors)
-
-Monorepo with three Gradle modules that share all the business logic:
-
-```
-core/src/main/kotlin/es/davidrg/rommsync/core/   # Pure JVM — shared Android + Desktop
-├── remote/              # Retrofit + OkHttp (RomM API, Device Sync Protocol)
-├── sync/platform/       # Per-emulator save handlers (RetroArch, melonDS, PS2, PS3, 3DS...)
-├── download/            # PathMapper (per-platform folder structure)
-└── util/                # RootShell, ROM header reading...
-
-app/src/main/java/es/davidrg/rommsync/           # Android
-├── data/local/          # Room + DataStore (persistent config)
-├── data/repository/     # remote ↔ cache bridge
-├── data/metadata/       # gamelist.xml / media export
-├── data/update/         # Auto-update from GitHub Releases
-├── download/            # WorkManager + resumable download
-├── ui/                  # Compose Material3 (screens/viewmodel/components)
-└── util/                # Android permissions
-
-desktop/src/main/kotlin/es/davidrg/rommsync/desktop/  # Linux (Compose Desktop)
-├── Main.kt / AppContent.kt   # UI (connection, library, downloads, sync)
-├── DesktopSyncCoordinator.kt # Sync loop without Room/WorkManager
-├── DownloadEngine.kt         # Download stream→disk (single file + zip-stream)
-└── DesktopConfig.kt          # java.util.prefs (persistent config)
+```bash
+./gradlew :core:test :desktop:test testDebugUnitTest
 ```
 
-- **Common stack**: Kotlin · Retrofit/OkHttp · Moshi · Coroutines
-- **Android**: Jetpack Compose (Material 3) · Room · WorkManager · DataStore · Coil
-- **Desktop**: Compose Desktop · AppImage (jlinked runtime included)
-- **UI languages**: the interface is available in English and Spanish.
-- **Code language**: English in identifiers/logs; UI texts are localized.
-- **Tests**: `./gradlew test` (unit tests in `core/src/test` and `app/src/test`).
+### Architecture
 
-## 🔁 CI/CD
+Monorepo with three Gradle modules; all business logic lives in `core` and is shared by Android and desktop:
 
-Every push to `master`:
+```
+core/src/main/kotlin/es/davidrg/rommsync/core/   # Pure JVM — shared Android + desktop
+├── auth/          # RomM device authorization + QR encoding (ZXing)
+├── remote/        # Retrofit + OkHttp: RomM API, Device Sync Protocol, ROM browsing
+├── sync/          # SyncEngine, conflict policies, per-emulator save handlers, backups
+├── download/      # Streaming download, resume, zip extraction, hash verification
+├── library/       # Multi-disc grouping and ROM matching helpers
+├── upload/        # Game upload to RomM
+├── i18n/          # English / Spanish strings
+└── util/
 
-1. **APK** (`.github/workflows/build-release.yml`): signed build (R8) → GitHub Release as `RomM-Sync-vX.Y.Z-android.apk`.
-2. **AppImage** (`.github/workflows/build-appimage.yml`): build for **x86_64** and **aarch64** → `RomM-Sync-vX.Y.Z-linux-<arch>.AppImage`, attached to the same release as the APK.
+app/src/main/java/es/davidrg/rommsync/           # Android — Jetpack Compose (Material 3)
+├── data/          # Room, DataStore + encrypted preferences, repositories, workers
+├── download/      # WorkManager download orchestration
+├── ui/            # Screens, dialogs, view models
+└── util/
 
-The tag and `versionName` match **exactly** the `versionName` in `app/build.gradle.kts` (e.g. `0.4.2` → `v0.4.2`); bump it there to publish a new version. The internal `versionCode` uses the workflow `run_number`, which always increases (Android requires it to update without uninstalling). Publishing the same version again replaces its release.
+desktop/src/main/kotlin/es/davidrg/rommsync/desktop/   # Linux — Compose Desktop
+├── DesktopUi.kt, GameDetail.kt, QrLoginDialog.kt      # UI
+├── DesktopAppState.kt, DesktopSyncCoordinator.kt      # State + sync adapter
+├── DownloadEngine.kt, DesktopLibrary.kt, DesktopConfig.kt
+└── ...
+```
 
-The release APK is signed with a fixed key (secrets `SIGNING_KEYSTORE_BASE64` and derivatives) so updates install over the previous version without uninstalling. **Keep a backup of the keystore**: if it is lost, users would have to uninstall in order to update.
+- **Common stack**: Kotlin · Coroutines · Retrofit/OkHttp · Moshi · Compose (Material 3 on Android, Compose Desktop on Linux)
+- **Android**: Room · WorkManager · DataStore · EncryptedSharedPreferences · Coil
+- **Desktop**: AppImage with jlinked Java runtime
+- **Tests**: unit tests in `core/src/test`, `desktop/src/test` and `app/src/test`
 
-## 🤝 Contributing
+### Releases
 
-1. Fork + branch (`feat/my-thing`).
-2. `./gradlew test` green.
-3. PR to `master` — CI must pass.
+Every push to `master` runs two GitHub Actions workflows: one builds the signed APK (R8), the other builds the x86_64 and aarch64 AppImages. Both attach their files to the GitHub Release whose tag matches `versionName` in `app/build.gradle.kts` (for example `0.9.2` → `v0.9.2`); the internal `versionCode` uses the workflow run number, which always increases. Publishing the same version again replaces its release. The release APK is signed with a fixed key so updates install over the previous version — keep a backup of that keystore.
 
-Bugs, ideas and PRs welcome in [Issues](https://github.com/davidadrianrg/romm-sync/issues).
+## Contributing
 
-## 📄 License
+1. Fork and create a branch (`feat/my-thing`).
+2. Make sure `./gradlew :core:test :desktop:test testDebugUnitTest` is green.
+3. Open a PR to `master` — CI must pass.
 
-MIT
+Bugs, ideas and PRs are welcome in [Issues](https://github.com/davidadrianrg/romm-sync/issues).
+
+## License
+
+MIT. RomM Sync is an unofficial client and is not affiliated with the RomM project.
