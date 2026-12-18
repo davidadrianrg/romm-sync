@@ -2,14 +2,15 @@ package es.davidrg.rommsync.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import es.davidrg.rommsync.core.library.DiscEntry
-import es.davidrg.rommsync.core.library.MultiDiscGrouper
+import es.davidrg.rommsync.core.library.LibraryQuery
+import es.davidrg.rommsync.core.library.LibraryRomRecord
+import es.davidrg.rommsync.core.library.LibrarySort
+import es.davidrg.rommsync.core.library.LibraryStore
+import es.davidrg.rommsync.core.library.RomLibraryAdapter
 import es.davidrg.rommsync.core.remote.NetworkModule
 import es.davidrg.rommsync.core.remote.dto.RomDto
 import es.davidrg.rommsync.core.sync.platform.SaveHandlerRegistry
-import es.davidrg.rommsync.data.local.dao.PlatformDao
 import es.davidrg.rommsync.data.local.dao.RomDao
-import es.davidrg.rommsync.data.local.entity.DownloadedRomEntity
 import es.davidrg.rommsync.data.repository.RomRepository
 import es.davidrg.rommsync.data.repository.SettingsRepository
 import es.davidrg.rommsync.domain.model.Rom
@@ -29,6 +30,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 /** Un juego descargado listo para pintar en la estantería y abrir su detalle. */
 data class ShelfItem(
@@ -53,7 +55,7 @@ data class ShelfItem(
 class ShelfViewModel(
     private val romRepository: RomRepository,
     private val romDao: RomDao,
-    private val platformDao: PlatformDao,
+    private val libraryStore: LibraryStore,
     private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
@@ -71,7 +73,7 @@ class ShelfViewModel(
     init {
         viewModelScope.launch {
             combine(
-                romDao.observeAllDownloadedRoms(),
+                libraryStore.observeRoms(),
                 settingsRepository.settings,
                 settingsRepository.retroArchBasePath,
             ) { downloaded, cfg, retroBase -> Triple(downloaded, cfg, retroBase) }
@@ -83,9 +85,9 @@ class ShelfViewModel(
                     }
                     _loading.value = true
 
-                    val platforms = runCatching { platformDao.getAllPlatformsBlocking() }
-                        .getOrDefault(emptyList())
-                        .associateBy { it.slug }
+                    val platforms = withContext(Dispatchers.IO) {
+                        runCatching { libraryStore.platforms() }.getOrDefault(emptyList())
+                    }.associateBy { it.slug }
                     val baseCoverUrl = cfg.serverUrl.trimEnd('/') + "/"
                     val api = if (cfg.serverUrl.isNotBlank() && cfg.apiKey.isNotBlank()) {
                         NetworkModule.createApiService(cfg.serverUrl, cfg.apiKey)
@@ -155,22 +157,17 @@ class ShelfViewModel(
                         entity.romId to buildRom(entity, dtoById[entity.romId], baseCoverUrl)
                     }
 
-                    val discEntries = romsById.values.map { rom ->
-                        DiscEntry(
-                            id = rom.id,
-                            name = rom.name,
-                            platformSlug = rom.platformSlug,
-                            igdbId = rom.igdbId,
-                            fileNames = rom.files.map { it.filename }
-                                .ifEmpty { listOf(rom.fileName) },
-                        )
-                    }
                     val downloadedIds = downloaded.map { it.romId }.toSet()
+                    val entries = LibraryQuery.apply(
+                        LibraryQuery.group(romsById.values.toList(), RomLibraryAdapter, downloadedIds),
+                        RomLibraryAdapter,
+                        sort = LibrarySort.NAME_ASC,
+                    )
 
-                    val items = MultiDiscGrouper.group(discEntries).mapNotNull { group ->
-                        val repEntity = downloaded.firstOrNull { it.romId == group.representativeId }
+                    val items = entries.mapNotNull { entry ->
+                        val repEntity = downloaded.firstOrNull { it.romId == entry.rom.id }
                             ?: return@mapNotNull null
-                        val repRom = romsById[group.representativeId] ?: return@mapNotNull null
+                        val repRom = entry.rom
                         val platform = platforms[repRom.platformSlug]
                         val emulatorId = platform?.emulatorId
                             ?: SaveHandlerRegistry.getDefaultEmulator(repRom.platformSlug).id
@@ -184,17 +181,17 @@ class ShelfViewModel(
                         ShelfItem(
                             rom = repRom,
                             platformLabel = platform?.name ?: repRom.platformSlug.uppercase(),
-                            groupRomIds = group.allIds.filter { it in downloadedIds },
-                            discCount = group.discCount,
+                            groupRomIds = entry.allRomIds.filter { it in downloadedIds },
+                            discCount = entry.discCount,
                             savesPathOverride = repEntity.savesPathOverride,
                             excludedFromSync = repEntity.excludedFromSync,
                             platformSavesPath = platformSavesPath,
-                            isManualDownloaded = repEntity.localPath.isBlank(),
+                            isManualDownloaded = repEntity.isManual,
                             fileSizeBytes = downloaded
-                                .filter { it.romId in group.allIds }
+                                .filter { it.romId in entry.allRomIds }
                                 .sumOf { it.fileSizeBytes },
                         )
-                    }.sortedBy { it.rom.name.lowercase() }
+                    }
 
                     _items.value = items
                     _loading.value = false
@@ -226,7 +223,7 @@ class ShelfViewModel(
      * (servidor caído o ROM eliminada) construye un Rom mínimo con los datos
      * locales para que el detalle siga abriéndose.
      */
-    private fun buildRom(entity: DownloadedRomEntity, dto: RomDto?, baseCoverUrl: String): Rom {
+    private fun buildRom(entity: LibraryRomRecord, dto: RomDto?, baseCoverUrl: String): Rom {
         if (dto == null) {
             return Rom(
                 id = entity.romId,

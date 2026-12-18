@@ -3,8 +3,9 @@ package es.davidrg.rommsync.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import es.davidrg.rommsync.core.i18n.tr
-import es.davidrg.rommsync.core.library.DiscEntry
-import es.davidrg.rommsync.core.library.MultiDiscGrouper
+import es.davidrg.rommsync.core.library.LibraryQuery
+import es.davidrg.rommsync.core.library.LibrarySort
+import es.davidrg.rommsync.core.library.RomLibraryAdapter
 import es.davidrg.rommsync.data.repository.RomRepository
 import es.davidrg.rommsync.domain.model.ApiResult
 import es.davidrg.rommsync.domain.model.DownloadStatus
@@ -183,49 +184,21 @@ class LibraryViewModel(
     val romsWithStatus: StateFlow<List<RomWithStatus>> = combine(
         _roms, downloadedIds, activeDownloads, sort, regionFilter,
     ) { roms, downloaded, downloading, sortType, region ->
-        val groups = MultiDiscGrouper.group(
-            roms.map { rom ->
-                DiscEntry(
-                    id = rom.id,
-                    name = rom.name,
-                    platformSlug = rom.platformSlug,
-                    igdbId = rom.igdbId,
-                    fileNames = rom.files.map { it.filename }.ifEmpty { listOf(rom.fileName) },
-                )
-            }
-        )
-        val byId = roms.associateBy { it.id }
-        groups.mapNotNull { group ->
-            val rom = byId[group.representativeId] ?: return@mapNotNull null
-            val status = when {
-                group.downloadIds.all { it in downloaded } -> DownloadStatus.DOWNLOADED
-                group.downloadIds.any { it in downloading } -> DownloadStatus.DOWNLOADING
-                else -> DownloadStatus.NOT_DOWNLOADED
-            }
+        LibraryQuery.query(
+            roms = roms,
+            adapter = RomLibraryAdapter,
+            downloadedIds = downloaded,
+            downloadingIds = downloading,
+            sort = sortType,
+            region = region,
+        ).map { entry ->
             RomWithStatus(
-                rom = rom,
-                status = status,
-                discCount = group.discCount,
-                groupRomIds = group.downloadIds,
+                rom = entry.rom,
+                status = entry.status,
+                discCount = entry.discCount,
+                groupRomIds = entry.groupRomIds,
             )
         }
-            // Filtro por región y orden elegidos
-            .filter { card ->
-                region == null || card.rom.regions.any { it.equals(region, ignoreCase = true) }
-            }
-            .let { grouped ->
-                val list = when (sortType) {
-                    RomSort.NAME_ASC -> grouped.sortedBy { it.rom.name.lowercase() }
-                    RomSort.NAME_DESC -> grouped.sortedByDescending { it.rom.name.lowercase() }
-                    RomSort.SIZE_DESC -> grouped.sortedByDescending { it.rom.fileSizeBytes }
-                    RomSort.SIZE_ASC -> grouped.sortedBy { it.rom.fileSizeBytes }
-                    RomSort.YEAR_DESC -> grouped.sortedByDescending { it.rom.igdbMetadata?.firstReleaseDate ?: 0L }
-                    RomSort.YEAR_ASC -> grouped.sortedBy { it.rom.igdbMetadata?.firstReleaseDate ?: Long.MAX_VALUE }
-                    RomSort.RATING_DESC -> grouped.sortedByDescending { it.rom.igdbMetadata?.totalRating ?: -1.0 }
-                    RomSort.RATING_ASC -> grouped.sortedBy { it.rom.igdbMetadata?.totalRating ?: -1.0 }
-                }
-                list
-            }
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -249,15 +222,6 @@ class LibraryViewModel(
         _platformAllRoms.value = emptyList()
         loadRoms(serverUrl, apiKey, reset = true)
     }
-
-    /** Adaptador Rom → DiscEntry para [MultiDiscGrouper]. */
-    private fun Rom.toDiscEntry(): DiscEntry = DiscEntry(
-        id = id,
-        name = name,
-        platformSlug = platformSlug,
-        igdbId = igdbId,
-        fileNames = files.map { it.filename }.ifEmpty { listOf(fileName) },
-    )
 
     /** Called by infinite scroll when user nears the bottom. */
     fun loadMore(serverUrl: String, apiKey: String) {
@@ -374,18 +338,16 @@ class LibraryViewModel(
     /** Cards de TODO lo descargado de la plataforma (no solo las páginas cargadas). */
     val platformDownloadedCards: StateFlow<List<RomWithStatus>> =
         combine(_platformAllRoms, downloadedIds) { all, downloaded ->
-            val groups = MultiDiscGrouper.group(all.map { it.toDiscEntry() })
-            val byId = all.associateBy { it.id }
-            groups.mapNotNull { group ->
-                val rom = byId[group.representativeId] ?: return@mapNotNull null
-                if (group.downloadIds.none { it in downloaded }) return@mapNotNull null
-                RomWithStatus(
-                    rom = rom,
-                    status = DownloadStatus.DOWNLOADED,
-                    discCount = group.discCount,
-                    groupRomIds = group.downloadIds,
-                )
-            }
+            LibraryQuery.group(all, RomLibraryAdapter, downloaded)
+                .filter { entry -> entry.groupRomIds.any { it in downloaded } }
+                .map { entry ->
+                    RomWithStatus(
+                        rom = entry.rom,
+                        status = DownloadStatus.DOWNLOADED,
+                        discCount = entry.discCount,
+                        groupRomIds = entry.groupRomIds,
+                    )
+                }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Marca el juego (y su grupo) como descargado sin fichero gestionado. */
@@ -491,14 +453,5 @@ sealed class LibraryEvent {
     data class Error(val message: String) : LibraryEvent()
 }
 
-/** Criterios de ordenación de la biblioteca (paridad con el desktop). */
-enum class RomSort(val labelKey: String) {
-    NAME_ASC("state.library_sort.name_asc"),
-    NAME_DESC("state.library_sort.name_desc"),
-    SIZE_DESC("state.library_sort.size_desc"),
-    SIZE_ASC("state.library_sort.size_asc"),
-    YEAR_DESC("state.library_sort.year_desc"),
-    YEAR_ASC("state.library_sort.year_asc"),
-    RATING_DESC("state.library_sort.rating_desc"),
-    RATING_ASC("state.library_sort.rating_asc"),
-}
+/** Criterios de ordenación de la biblioteca (compartidos con escritorio). */
+typealias RomSort = LibrarySort

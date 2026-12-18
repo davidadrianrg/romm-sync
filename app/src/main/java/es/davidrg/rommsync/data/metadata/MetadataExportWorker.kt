@@ -118,9 +118,10 @@ class MetadataExportWorker(
                     .trim()
 
                 // Descargar cover a ES-DE + RetroHRAI
-                if (exportCovers && rom.coverUrlLarge != null) {
+                val coverUrlLarge = rom.coverUrlLarge
+                if (exportCovers && coverUrlLarge != null) {
                     val esdeFile = downloadToFile(
-                        httpClient, apiKey, rom.coverUrlLarge,
+                        httpClient, apiKey, coverUrlLarge,
                         getMediaDir(romsRootPath, platformSlug, "covers"),
                         "$mediaBaseName.jpg",
                     )
@@ -159,9 +160,10 @@ class MetadataExportWorker(
                 }
 
                 // Descargar videos a ES-DE
-                if (exportVideos && rom.videoPath != null) {
+                val videoPath = rom.videoPath
+                if (exportVideos && videoPath != null) {
                     val esdeFile = downloadToFile(
-                        httpClient, apiKey, rom.videoPath,
+                        httpClient, apiKey, videoPath,
                         getMediaDir(romsRootPath, platformSlug, "videos"),
                         "$mediaBaseName.mp4",
                     )
@@ -169,9 +171,10 @@ class MetadataExportWorker(
                 }
 
                 // Descargar manuals a ES-DE
-                if (exportManuals && rom.manualPath != null) {
+                val manualPath = rom.manualPath
+                if (exportManuals && manualPath != null) {
                     val esdeFile = downloadToFile(
-                        httpClient, apiKey, rom.manualPath,
+                        httpClient, apiKey, manualPath,
                         getMediaDir(romsRootPath, platformSlug, "manuals"),
                         "$mediaBaseName.pdf",
                     )

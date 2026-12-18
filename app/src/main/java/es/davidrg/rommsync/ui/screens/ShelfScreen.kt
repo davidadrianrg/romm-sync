@@ -85,7 +85,7 @@ fun ShelfScreen() {
                 ShelfViewModel(
                     romRepository = container.romRepository,
                     romDao = container.romDao,
-                    platformDao = container.platformDao,
+                    libraryStore = container.libraryStore,
                     settingsRepository = container.settingsRepository,
                 )
             }
