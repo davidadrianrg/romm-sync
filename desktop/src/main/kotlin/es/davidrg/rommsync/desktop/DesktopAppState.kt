@@ -11,8 +11,10 @@ import es.davidrg.rommsync.core.upload.RomUploader
 import es.davidrg.rommsync.core.upload.UploadParts
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
-import es.davidrg.rommsync.core.library.DiscEntry
-import es.davidrg.rommsync.core.library.MultiDiscGrouper
+import es.davidrg.rommsync.core.library.LibraryQuery
+import es.davidrg.rommsync.core.library.LibraryStore
+import es.davidrg.rommsync.core.library.RomDtoLibraryAdapter
+import es.davidrg.rommsync.domain.model.DownloadStatus
 import es.davidrg.rommsync.core.remote.NetworkModule
 import es.davidrg.rommsync.core.remote.RomMatcher
 import es.davidrg.rommsync.core.remote.RomBrowse
@@ -37,23 +39,11 @@ import java.util.concurrent.ConcurrentHashMap
 /** Sección activa de la navegación desktop. */
 enum class Section { PLATFORMS, LIBRARY, SHELF, DOWNLOADS, SAVES, SETTINGS }
 
-/** Filtro de la biblioteca. */
-enum class LibraryFilter { ALL, MISSING, DOWNLOADED }
+/** Filtro de la biblioteca (compartido con Android). */
+typealias LibraryFilter = es.davidrg.rommsync.core.library.LibraryFilter
 
-/** Criterios de ordenación de la biblioteca. */
-enum class LibrarySort {
-    NAME_ASC,
-    NAME_DESC,
-    SIZE_DESC,
-    SIZE_ASC,
-    YEAR_DESC,
-    YEAR_ASC,
-    RATING_DESC,
-    RATING_ASC,
-    ;
-
-    val label: String get() = tr("state.library_sort.${name.lowercase()}")
-}
+/** Criterios de ordenación de la biblioteca (compartidos con Android). */
+typealias LibrarySort = es.davidrg.rommsync.core.library.LibrarySort
 
 /** Estado de un elemento de la cola de descargas. */
 data class DesktopTask(
@@ -94,6 +84,7 @@ class DesktopAppState(private val scope: CoroutineScope) {
 
     val config = DesktopConfig
     val library = DesktopLibrary(File(DesktopConfig.configDir, "library.properties"))
+    private val libraryStore: LibraryStore = DesktopLibraryStore(library)
 
     /** Versionado local de saves (restaurables desde el detalle de juego). */
     val saveBackups = SaveBackupManager(File(DesktopConfig.configDir, "save-backups"))
@@ -141,9 +132,7 @@ class DesktopAppState(private val scope: CoroutineScope) {
 
     /** IDs marcados a mano como descargados (persistidos en prefs, sin fichero). */
     private val manualIds: MutableSet<Int> = ConcurrentHashMap.newKeySet<Int>().apply {
-        DesktopConfig.manualDownloaded.split(',')
-            .mapNotNull { it.trim().toIntOrNull() }
-            .forEach { add(it) }
+        addAll(libraryStore.manualIds())
     }
 
     private fun persistManualIds() {
@@ -554,76 +543,43 @@ class DesktopAppState(private val scope: CoroutineScope) {
 
     // ── Biblioteca: agrupado, filtro y búsqueda ─────────────────────────
 
-    /** Una tarjeta por juego, con discos/variantes agrupados por [MultiDiscGrouper]. */
+    /** Una tarjeta por juego, con discos/variantes agrupados por [LibraryQuery]. */
     fun games(): List<GameCard> {
-        val q = _search.value.trim().lowercase()
-        val region = _regionFilter.value
-        val rep = buildCards(_roms.value)
-            .filter { card ->
-                val match = q.isEmpty() || card.rep.name.lowercase().contains(q)
-                val regionMatch = region == null || card.rep.regions.any { it.equals(region, ignoreCase = true) }
-                val f = when (_filter.value) {
-                    LibraryFilter.ALL -> true
-                    LibraryFilter.MISSING -> !card.downloaded
-                    LibraryFilter.DOWNLOADED -> card.downloaded
-                }
-                match && regionMatch && f
-            }
-        return sorted(rep)
-    }
-
-    /**
-     * Colapsa entradas de la API que son el mismo juego (discos sueltos,
-     * supersets multidisco o duplicados) manteniendo Golden Sun 1/2 separados
-     * pese a compartir igdb_id.
-     */
-    private fun buildCards(roms: List<RomDto>): List<GameCard> {
-        val groups = MultiDiscGrouper.group(
-            roms.map { rom ->
-                DiscEntry(
-                    id = rom.id,
-                    name = rom.name,
-                    platformSlug = rom.platformSlug.orEmpty(),
-                    igdbId = rom.igdbId,
-                    fileNames = rom.files.map { it.filename }.ifEmpty { listOf(rom.fileName) },
-                )
-            }
+        val entries = LibraryQuery.query(
+            roms = _roms.value,
+            adapter = RomDtoLibraryAdapter,
+            downloadedIds = downloadedIds + manualIds,
+            sort = _sort.value,
+            region = _regionFilter.value,
+            search = _search.value,
+            filter = _filter.value,
         )
-        val byId = roms.associateBy { it.id }
-        return groups.mapNotNull { group ->
-            val rep = byId[group.representativeId] ?: return@mapNotNull null
-            GameCard(
-                rep = rep,
-                discCount = group.discCount,
-                groupRoms = group.downloadIds.mapNotNull { byId[it] },
-                downloaded = group.downloadIds.all { it in downloadedIds || it in manualIds },
-            )
-        }
+        return toCards(entries)
     }
-
-    private fun sorted(cards: List<GameCard>): List<GameCard> = when (_sort.value) {
-        LibrarySort.NAME_ASC -> cards.sortedBy { it.rep.name.lowercase() }
-        LibrarySort.NAME_DESC -> cards.sortedByDescending { it.rep.name.lowercase() }
-        LibrarySort.SIZE_DESC -> cards.sortedByDescending { it.rep.fileSizeBytes }
-        LibrarySort.SIZE_ASC -> cards.sortedBy { it.rep.fileSizeBytes }
-        LibrarySort.YEAR_DESC -> cards.sortedByDescending { releaseYear(it.rep) ?: 0L }
-        LibrarySort.YEAR_ASC -> cards.sortedBy { releaseYear(it.rep) ?: Long.MAX_VALUE }
-        LibrarySort.RATING_DESC -> cards.sortedByDescending { rating(it.rep) }
-        LibrarySort.RATING_ASC -> cards.sortedBy { rating(it.rep) }
-    }
-
-    private fun releaseYear(rep: RomDto): Long? =
-        rep.igdbMetadata?.firstReleaseDate?.takeIf { it > 0 }
-
-    private fun rating(rep: RomDto): Double =
-        rep.igdbMetadata?.totalRating?.toDoubleOrNull() ?: -1.0
 
     /** Juegos no descargados de la vista actual, SIN aplicar búsqueda. */
     fun missingGames(): List<GameCard> {
-        val region = _regionFilter.value
-        return buildCards(_roms.value)
-            .filter { !it.downloaded && (region == null || it.rep.regions.any { r -> r.equals(region, ignoreCase = true) }) }
-            .sortedBy { it.rep.name.lowercase() }
+        val entries = LibraryQuery.query(
+            roms = _roms.value,
+            adapter = RomDtoLibraryAdapter,
+            downloadedIds = downloadedIds + manualIds,
+            sort = LibrarySort.NAME_ASC,
+            region = _regionFilter.value,
+            filter = LibraryFilter.MISSING,
+        )
+        return toCards(entries)
+    }
+
+    private fun toCards(entries: List<es.davidrg.rommsync.core.library.LibraryEntry<RomDto>>): List<GameCard> {
+        val byId = _roms.value.associateBy { it.id }
+        return entries.map { entry ->
+            GameCard(
+                rep = entry.rom,
+                discCount = entry.discCount,
+                groupRoms = entry.groupRomIds.mapNotNull { byId[it] },
+                downloaded = entry.status == DownloadStatus.DOWNLOADED,
+            )
+        }
     }
 
     // ── Cola de descargas ───────────────────────────────────────────────
@@ -1213,7 +1169,7 @@ class DesktopAppState(private val scope: CoroutineScope) {
     }
 
     init {
-        downloadedIds.addAll(library.roms().map { it.romId })
+        downloadedIds.addAll(libraryStore.roms().map { it.romId })
         val rawHidden = config.hiddenPlatforms
         if (rawHidden.isNotBlank()) {
             _hiddenPlatforms.value = rawHidden.split(",").filter { it.isNotBlank() }.toSet()

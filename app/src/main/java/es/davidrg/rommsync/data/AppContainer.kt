@@ -32,6 +32,10 @@ class AppContainer(private val appContext: Context) {
     val romDao = database.romDao()
     val platformDao = database.platformDao()
 
+    /** Puerto de biblioteca local (adaptador Room). */
+    val libraryStore: es.davidrg.rommsync.core.library.LibraryStore =
+        es.davidrg.rommsync.data.local.RoomLibraryStore(romDao, platformDao)
+
     val romRepository = RomRepository(
         platformDao = database.platformDao(),
         romDao = database.romDao(),

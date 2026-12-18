@@ -79,6 +79,16 @@ class DesktopLibrary(private val file: File) {
         return PlatformEntry(slug, emu?.takeIf { it.isNotBlank() }, saves, folder)
     }
 
+    /** Todas las plataformas con configuración guardada. */
+    fun platforms(): List<PlatformEntry> {
+        val slugs = props.stringPropertyNames()
+            .filter { it.startsWith("platform.") && it.endsWith(".emulator") }
+            .mapNotNull { it.removePrefix("platform.").removeSuffix(".emulator").takeIf { s -> s.isNotBlank() } }
+            .distinct()
+            .sorted()
+        return slugs.map { platform(it) }
+    }
+
     @Synchronized
     fun upsertPlatform(entry: PlatformEntry) {
         props["platform.${entry.slug}.emulator"] = entry.emulatorId ?: ""
