@@ -67,6 +67,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -80,6 +81,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import es.davidrg.rommsync.core.i18n.tr
+import es.davidrg.rommsync.core.library.ShelfLayout
 import es.davidrg.rommsync.core.remote.dto.PlatformDto
 import es.davidrg.rommsync.core.remote.dto.RomDto
 import es.davidrg.rommsync.core.sync.platform.SaveHandlerRegistry
@@ -1735,17 +1737,10 @@ fun SettingsScreen(state: DesktopAppState) {
 
 // ── Estantería (desktop) ─────────────────────────────────────────────
 
-private val ShelfBgTopD = Color(0xFF1D130C)
-private val ShelfBgBottomD = Color(0xFF0A0705)
-private val WoodLightD = Color(0xFF9A6636)
-private val WoodMidD = Color(0xFF5E3A1E)
-private val WoodDarkD = Color(0xFF351E0E)
-private val ShelfCreamD = Color(0xFFF4E4C9)
-private val ShelfAmberD = Color(0xFFD9A15B)
-
 /**
- * Estantería retro (desktop): todos los juegos descargados sobre baldas de
- * madera. El detalle se abre dentro de la propia sección, igual que Android.
+ * Estantería (escritorio): todos los juegos descargados sobre baldas con los
+ * colores del tema Material 3. Cada carátula usa su proporción real y se ve
+ * completa; el detalle se abre dentro de la propia sección, igual que Android.
  */
 @Composable
 fun ShelfScreen(state: DesktopAppState) {
@@ -1754,6 +1749,7 @@ fun ShelfScreen(state: DesktopAppState) {
     val selectedGame by state.selectedGame.collectAsState()
     var detailDto by remember { mutableStateOf<RomDto?>(null) }
     var platformFilter by remember { mutableStateOf<String?>(null) }
+    val ratioCache = remember { mutableStateMapOf<String, Float>() }
 
     // El botón "Volver" de GameDetailPanel limpia selectedGame: cerramos el detalle.
     LaunchedEffect(selectedGame) {
@@ -1797,7 +1793,14 @@ fun ShelfScreen(state: DesktopAppState) {
     }
 
     Box(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(ShelfBgTopD, ShelfBgBottomD))),
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(
+                listOf(
+                    MaterialTheme.colorScheme.background,
+                    MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
+            ),
+        ),
     ) {
         val dto = detailDto
         if (dto != null) {
@@ -1812,21 +1815,22 @@ fun ShelfScreen(state: DesktopAppState) {
                         Text(
                             tr("nav.shelf"),
                             style = MaterialTheme.typography.headlineSmall,
-                            color = ShelfCreamD,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
                             tr("shelf.subtitle"),
                             style = MaterialTheme.typography.bodySmall,
-                            color = ShelfCreamD.copy(alpha = 0.55f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     if (visibleItems.isNotEmpty() || items.isNotEmpty()) {
                         Text(
                             tr("shelf.count", visibleItems.size.toString()),
                             style = MaterialTheme.typography.labelMedium,
-                            color = Color(0xFF241407),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier
-                                .background(ShelfAmberD, RoundedCornerShape(50))
+                                .clip(RoundedCornerShape(50))
+                                .background(MaterialTheme.colorScheme.primaryContainer)
                                 .padding(horizontal = 10.dp, vertical = 4.dp),
                         )
                     }
@@ -1858,27 +1862,40 @@ fun ShelfScreen(state: DesktopAppState) {
 
                 when {
                     loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = ShelfAmberD)
+                        CircularProgressIndicator()
                     }
                     items.isEmpty() -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                         Text(
                             tr("shelf.empty"),
                             style = MaterialTheme.typography.bodyLarge,
-                            color = ShelfCreamD.copy(alpha = 0.65f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     else -> BoxWithConstraints(Modifier.fillMaxSize()) {
-                        val columns = ((maxWidth - 32.dp) / 170.dp).toInt().coerceAtLeast(2)
+                        val horizontalPadding = 16.dp
+                        val spacing = 14.dp
+                        val columns = ShelfLayout.columnsForWidth(
+                            availableWidthDp = maxWidth.value,
+                            horizontalPaddingDp = horizontalPadding.value,
+                            minCardWidthDp = 170f,
+                            spacingDp = spacing.value,
+                            minColumns = 2,
+                        )
+                        val rows = ShelfLayout.rows(visibleItems, columns)
                         LazyColumn(
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
+                            contentPadding = PaddingValues(
+                                start = horizontalPadding,
+                                end = horizontalPadding,
+                                bottom = 28.dp,
+                            ),
                             verticalArrangement = Arrangement.spacedBy(20.dp),
                             modifier = Modifier.fillMaxSize(),
                         ) {
-                            items(visibleItems.chunked(columns)) { rowItems ->
+                            items(rows, key = { row -> row.first().first.romId }) { rowItems ->
                                 Column {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(spacing),
                                         verticalAlignment = Alignment.Bottom,
                                     ) {
                                         rowItems.forEach { (entry, romDto) ->
@@ -1886,6 +1903,7 @@ fun ShelfScreen(state: DesktopAppState) {
                                                 entry = entry,
                                                 dto = romDto,
                                                 state = state,
+                                                ratioCache = ratioCache,
                                                 modifier = Modifier.weight(1f),
                                                 onClick = {
                                                     state.openGame(GameCard(romDto, 1, listOf(romDto), true))
@@ -1896,7 +1914,7 @@ fun ShelfScreen(state: DesktopAppState) {
                                         repeat(columns - rowItems.size) { Spacer(Modifier.weight(1f)) }
                                     }
                                     Spacer(Modifier.height(6.dp))
-                                    DesktopWoodPlank()
+                                    DesktopShelfPlank()
                                 }
                             }
                         }
@@ -1908,15 +1926,22 @@ fun ShelfScreen(state: DesktopAppState) {
 }
 
 @Composable
-private fun DesktopWoodPlank() {
+private fun DesktopShelfPlank() {
+    val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0xFFB07C46)))
+        Box(Modifier.fillMaxWidth().height(2.dp).background(colors.outlineVariant))
         Box(
-            Modifier.fillMaxWidth().height(14.dp).background(
-                Brush.verticalGradient(listOf(WoodLightD, WoodMidD, WoodDarkD)),
+            Modifier.fillMaxWidth().height(10.dp).background(
+                Brush.verticalGradient(
+                    listOf(
+                        colors.surfaceContainerHighest,
+                        colors.surfaceContainerHigh,
+                        colors.surfaceContainerLow,
+                    ),
+                ),
             ),
         )
-        Box(Modifier.fillMaxWidth().height(3.dp).background(Color.Black.copy(alpha = 0.45f)))
+        Box(Modifier.fillMaxWidth().height(2.dp).background(colors.outline.copy(alpha = 0.45f)))
     }
 }
 
@@ -1930,51 +1955,55 @@ private fun DesktopShelfCard(
     entry: DesktopLibrary.RomEntry,
     dto: RomDto,
     state: DesktopAppState,
+    ratioCache: MutableMap<String, Float>,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val platformLabel = shelfPlatformLabel(state, dto, entry)
+    val cover = rememberShelfCover(
+        coverUrl = dto.urlCover,
+        pathCover = dto.pathCoverLarge ?: dto.pathCoverSmall,
+        serverUrl = state.config.serverUrl,
+        ratioCache = ratioCache,
+    )
 
-    Box(
-        modifier = modifier
-            .shadow(8.dp, RoundedCornerShape(4.dp))
-            .clip(RoundedCornerShape(4.dp))
-            .background(Color(0xFF241A12))
-            .border(1.dp, Color(0x55FFD9A0), RoundedCornerShape(4.dp))
-            .clickable(onClick = onClick),
+    Card(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant,
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(0.70f)) {
-            CoverImage(
-                coverUrl = dto.urlCover,
-                pathCover = dto.pathCoverLarge ?: dto.pathCoverSmall,
-                serverUrl = state.config.serverUrl,
-                aspectRatio = 0.70f,
-            )
-            Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(40.dp)
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f)))),
-            )
+        Column(Modifier.fillMaxWidth().padding(8.dp)) {
+            ShelfCoverImage(cover = cover, gameName = dto.name, modifier = Modifier.fillMaxWidth())
+
+            Spacer(Modifier.height(8.dp))
+
             Text(
                 dto.name,
                 style = MaterialTheme.typography.labelMedium,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 6.dp, vertical = 4.dp),
             )
+
+            Spacer(Modifier.height(4.dp))
+
             Text(
                 platformLabel,
                 style = MaterialTheme.typography.labelSmall,
-                color = ShelfCreamD,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(5.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(Color(0xCC1A110A))
-                    .border(1.dp, Color(0x66D9A15B), RoundedCornerShape(4.dp))
-                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                    .clip(MaterialTheme.shapes.extraSmall)
+                    .background(MaterialTheme.colorScheme.secondaryContainer)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
             )
         }
     }
