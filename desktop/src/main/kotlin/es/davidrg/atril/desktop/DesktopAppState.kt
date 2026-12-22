@@ -37,7 +37,21 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /** Sección activa de la navegación desktop. */
-enum class Section { PLATFORMS, LIBRARY, SHELF, DOWNLOADS, SAVES, SETTINGS }
+enum class Section { SHELF, PLATFORMS, LIBRARY, DOWNLOADS, SAVES, SETTINGS }
+
+/** Orden del rail de escritorio y sección inicial (Estantería primera). */
+object DesktopNav {
+    val railSections: List<Section> = listOf(
+        Section.SHELF,
+        Section.PLATFORMS,
+        Section.LIBRARY,
+        Section.DOWNLOADS,
+        Section.SAVES,
+        Section.SETTINGS,
+    )
+
+    val initialSection: Section = Section.SHELF
+}
 
 /** Filtro de la biblioteca (compartido con Android). */
 typealias LibraryFilter = es.davidrg.atril.core.library.LibraryFilter
@@ -93,7 +107,7 @@ class DesktopAppState(private val scope: CoroutineScope) {
     /** Fingerprints sellados por ROM (atajo del ciclo de sync). */
     private val hashStore = DesktopHashStore(File(DesktopConfig.configDir, "sync-hashes.properties"))
 
-    private val _section = MutableStateFlow(Section.PLATFORMS)
+    private val _section = MutableStateFlow(DesktopNav.initialSection)
     val section: StateFlow<Section> = _section
 
     private val _connected = MutableStateFlow(false)

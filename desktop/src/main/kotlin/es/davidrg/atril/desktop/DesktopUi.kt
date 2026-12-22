@@ -8,6 +8,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -77,6 +78,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -165,15 +167,20 @@ private fun AppNavigationRail(state: DesktopAppState, section: Section) {
         },
     ) {
         Spacer(Modifier.height(12.dp))
-        RailItem(state, Section.PLATFORMS, section, AppIcons.Storage, tr("nav.platforms"))
-        RailItem(state, Section.LIBRARY, section, AppIcons.Gamepad, tr("nav.library"))
-        RailItem(state, Section.SHELF, section, AppIcons.Shelf, tr("nav.shelf"))
-        RailItem(
-            state, Section.DOWNLOADS, section, AppIcons.Download, tr("nav.downloads"),
-            badge = activeDownloads.takeIf { it > 0 },
-        )
-        RailItem(state, Section.SAVES, section, AppIcons.Sync, tr("nav.saves"))
-        RailItem(state, Section.SETTINGS, section, AppIcons.Settings, tr("nav.settings"))
+        DesktopNav.railSections.forEach { target ->
+            val icon = when (target) {
+                Section.SHELF -> AppIcons.Shelf
+                Section.PLATFORMS -> AppIcons.Storage
+                Section.LIBRARY -> AppIcons.Gamepad
+                Section.DOWNLOADS -> AppIcons.Download
+                Section.SAVES -> AppIcons.Sync
+                Section.SETTINGS -> AppIcons.Settings
+            }
+            RailItem(
+                state, target, section, icon, tr("nav.${target.name.lowercase()}"),
+                badge = if (target == Section.DOWNLOADS) activeDownloads.takeIf { it > 0 } else null,
+            )
+        }
         Spacer(Modifier.weight(1f))
         Text(
             "v${DesktopConfig.appVersion}",
@@ -1894,7 +1901,7 @@ fun ShelfScreen(state: DesktopAppState) {
                             items(rows, key = { row -> row.first().first.romId }) { rowItems ->
                                 Column {
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                                         horizontalArrangement = Arrangement.spacedBy(spacing),
                                         verticalAlignment = Alignment.Bottom,
                                     ) {
@@ -1966,9 +1973,18 @@ private fun DesktopShelfCard(
         serverUrl = state.config.serverUrl,
         ratioCache = ratioCache,
     )
+    // Bloque de texto de altura fija: 2 líneas de título + 1 línea de slug.
+    val titleLineHeight = with(LocalDensity.current) {
+        MaterialTheme.typography.labelMedium.lineHeight.toDp()
+    }
+    val titleBlockHeight = titleLineHeight * ShelfLayout.TITLE_LINES.toFloat()
+    val slugLineHeight = with(LocalDensity.current) {
+        MaterialTheme.typography.labelSmall.lineHeight.toDp()
+    }
+    val slugBlockHeight = slugLineHeight + 4.dp
 
     Card(
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier.fillMaxHeight().clickable(onClick = onClick),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1979,7 +1995,10 @@ private fun DesktopShelfCard(
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
-        Column(Modifier.fillMaxWidth().padding(8.dp)) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight().padding(8.dp)) {
+            // Todas las tarjetas de la fila miden igual: el hueco sobrante va
+            // arriba y carátula + texto quedan apoyados en la balda.
+            Spacer(Modifier.weight(1f))
             ShelfCoverImage(cover = cover, gameName = dto.name, modifier = Modifier.fillMaxWidth())
 
             Spacer(Modifier.height(8.dp))
@@ -1988,8 +2007,9 @@ private fun DesktopShelfCard(
                 dto.name,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
+                maxLines = ShelfLayout.TITLE_LINES,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().height(titleBlockHeight),
             )
 
             Spacer(Modifier.height(4.dp))
@@ -1998,11 +2018,12 @@ private fun DesktopShelfCard(
                 platformLabel,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
-                maxLines = 1,
+                maxLines = ShelfLayout.SLUG_LINES,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .clip(MaterialTheme.shapes.extraSmall)
                     .background(MaterialTheme.colorScheme.secondaryContainer)
+                    .height(slugBlockHeight)
                     .padding(horizontal = 6.dp, vertical = 2.dp),
             )
         }

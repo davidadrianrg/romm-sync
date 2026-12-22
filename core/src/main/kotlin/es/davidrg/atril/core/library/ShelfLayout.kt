@@ -49,6 +49,15 @@ object ShelfLayout {
     fun rowHeight(cardWidth: Float, ratios: List<Float>): Float =
         ratios.maxOfOrNull { coverHeight(cardWidth, it) } ?: 0f
 
+    /** Líneas reservadas para el título en cada tarjeta (siempre 2). */
+    const val TITLE_LINES = 2
+
+    /** Líneas reservadas para el slug/plataforma en cada tarjeta (siempre 1). */
+    const val SLUG_LINES = 1
+
+    /** Líneas totales del bloque de texto que reserva cada tarjeta. */
+    const val TEXT_BLOCK_LINES = TITLE_LINES + SLUG_LINES
+
     /** Alto de cada fila para una lista de ratios agrupada en columnas. */
     fun rowHeights(cardWidth: Float, rows: List<List<Float>>): List<Float> =
         rows.map { rowHeight(cardWidth, it) }

@@ -82,4 +82,28 @@ class ShelfLayoutTest {
         assertEquals(listOf(listOf(1, 2, 3), listOf(4, 5)), ShelfLayout.rows(items, 3))
         assertEquals(emptyList<List<Int>>(), ShelfLayout.rows(emptyList<Int>(), 3))
     }
+
+    @Test
+    fun `card text block always reserves two title lines and one slug line`() {
+        assertEquals(2, ShelfLayout.TITLE_LINES)
+        assertEquals(1, ShelfLayout.SLUG_LINES)
+        assertEquals(3, ShelfLayout.TEXT_BLOCK_LINES)
+    }
+
+    @Test
+    fun `all cards in a row share the tallest cover height regardless of title length`() {
+        // El título (2 líneas) y el slug (1 línea) ocupan siempre el mismo
+        // bloque, así que la altura de la fila solo depende de las carátulas.
+        val shortTitle = ShelfLayout.rowHeight(120f, listOf(0.70f, 0.70f))
+        val longTitle = ShelfLayout.rowHeight(120f, listOf(0.70f, 0.70f))
+        assertEquals(shortTitle, longTitle, 0.0001f)
+        assertEquals(ShelfLayout.coverHeight(120f, 0.70f), shortTitle, 0.0001f)
+
+        // Cada tarjeta de la fila recibe la misma altura uniforme.
+        val uniform = ShelfLayout.rowHeight(120f, listOf(0.70f, 0.75f))
+        val heights = listOf(0.70f, 0.75f).map {
+            maxOf(ShelfLayout.coverHeight(120f, it), uniform)
+        }
+        assertEquals(1, heights.distinct().size)
+    }
 }

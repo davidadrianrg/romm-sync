@@ -66,13 +66,14 @@ fun AtrilApp() {
     // La pestaña Sync solo existe si la función de sincronizar saves está
     // activada en Configuración (por defecto sí).
     val saveSyncEnabled by container.settingsRepository.saveSyncEnabled.collectAsState(initial = true)
-    val navItems = if (saveSyncEnabled) bottomNavItems else bottomNavItems.filter { it != Screen.Sync }
+    val navItems = visibleNavItems(saveSyncEnabled)
 
     // Si el usuario desactiva el sync mientras está en esa pestaña, lo
-    // devolvemos a Biblioteca para no dejar un destino inalcanzable.
+    // devolvemos a la Estantería (pantalla inicial) para no dejar un
+    // destino inalcanzable.
     LaunchedEffect(saveSyncEnabled) {
         if (!saveSyncEnabled && currentDestination?.route == Screen.Sync.route) {
-            navigateTo(Screen.Library.route, navController)
+            navigateTo(Screen.Shelf.route, navController)
         }
     }
 
@@ -187,7 +188,7 @@ private fun AppNavHost(
 ) {
     NavHost(
         navController = navController,
-        startDestination = if (needsOnboarding) Screen.Config.route else Screen.Library.route,
+        startDestination = startDestinationFor(needsOnboarding),
         modifier = modifier,
         enterTransition = { fadeIn(tween(220)) + slideInHorizontally(tween(220)) { it / 8 } },
         exitTransition = { fadeOut(tween(180)) },
@@ -216,12 +217,20 @@ private fun navigateTo(route: String, navController: NavHostController) {
     }
 }
 
-// Order: Library (home) → Platforms → Downloads → Sync → Config
-private val bottomNavItems = listOf(
-    Screen.Library,
+// Order: Shelf (home) → Library → Platforms → Downloads → Sync → Config
+internal val bottomNavItems = listOf(
     Screen.Shelf,
+    Screen.Library,
     Screen.Platforms,
     Screen.Downloads,
     Screen.Sync,
     Screen.Config,
 )
+
+/** Pestañas visibles: Sync solo aparece si la sincronización está activada. */
+internal fun visibleNavItems(saveSyncEnabled: Boolean): List<Screen> =
+    if (saveSyncEnabled) bottomNavItems else bottomNavItems.filter { it != Screen.Sync }
+
+/** Pantalla inicial: Config durante el onboarding; después, la Estantería. */
+internal fun startDestinationFor(needsOnboarding: Boolean): String =
+    if (needsOnboarding) Screen.Config.route else Screen.Shelf.route

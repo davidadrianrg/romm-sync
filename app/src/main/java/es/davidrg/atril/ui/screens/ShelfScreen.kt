@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -217,7 +220,7 @@ fun ShelfScreen() {
                         items(rows, key = { row -> row.first().rom.id }) { rowItems ->
                             Column {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                                     horizontalArrangement = Arrangement.spacedBy(spacing),
                                     verticalAlignment = Alignment.Bottom,
                                 ) {
@@ -405,9 +408,20 @@ private fun ShelfCard(
         }
     }
     val showImage = cover != null && state is AsyncImagePainter.State.Success
+    // Bloque de texto de altura fija: 2 líneas de título + 1 línea de slug.
+    // Se fija en dp (no solo con minLines) para que la altura intrínseca de
+    // la tarjeta sea exacta y todas las tarjetas de la fila midan igual.
+    val titleLineHeight = with(LocalDensity.current) {
+        MaterialTheme.typography.labelMedium.lineHeight.toDp()
+    }
+    val titleBlockHeight = titleLineHeight * ShelfLayout.TITLE_LINES.toFloat()
+    val slugLineHeight = with(LocalDensity.current) {
+        MaterialTheme.typography.labelSmall.lineHeight.toDp()
+    }
+    val slugBlockHeight = slugLineHeight + 2.dp
 
     Card(
-        modifier = modifier.combinedClickable(onClick = onClick, onLongClick = onClick),
+        modifier = modifier.fillMaxHeight().combinedClickable(onClick = onClick, onLongClick = onClick),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -418,7 +432,10 @@ private fun ShelfCard(
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
-        Column(Modifier.fillMaxWidth().padding(6.dp)) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight().padding(6.dp)) {
+            // Empuja el contenido hacia abajo: todas las tarjetas de la fila
+            // miden igual y carátula + texto quedan apoyados en la balda.
+            Spacer(Modifier.weight(1f))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -464,14 +481,16 @@ private fun ShelfCard(
                 item.rom.name,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
+                // Bloque fijo de 2 líneas: un título corto no encoge la tarjeta.
+                maxLines = ShelfLayout.TITLE_LINES,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().height(titleBlockHeight),
             )
 
             Spacer(Modifier.height(4.dp))
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(slugBlockHeight),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -479,7 +498,7 @@ private fun ShelfCard(
                     item.platformLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    maxLines = 1,
+                    maxLines = ShelfLayout.SLUG_LINES,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .clip(MaterialTheme.shapes.extraSmall)

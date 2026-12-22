@@ -11,9 +11,13 @@ Notas de diseño de la sección **Estantería** de Atril (Android y escritorio).
   real ancho/alto con un clamp de seguridad (`0.5`–`1.6`). La carátula se
   muestra completa con `ContentScale.Fit`; si no hay imagen o no se conocen
   sus dimensiones se usa `0.70` (retrato ~10:14) con placeholder y nombre.
-- **Filas**: cada fila agrupa las tarjetas en columnas y su altura se adapta
-  a la tarjeta más alta; las tarjetas se alinean por abajo sobre la balda.
-  Título y badges van fuera de la carátula para no taparla.
+- **Filas**: cada fila agrupa las tarjetas en columnas y todas las tarjetas
+  de una fila miden lo mismo (la altura se adapta a la carátula más alta y el
+  hueco sobrante queda arriba); se alinean por abajo sobre la balda. El
+  título reserva siempre 2 líneas (`minLines = 2`, `maxLines = 2` con
+  ellipsis) y el slug/plataforma 1 línea, así que nombres cortos y largos no
+  cambian la altura de la tarjeta. Título y badges van fuera de la carátula
+  para no taparla.
 - **Lógica compartida**: `ShelfLayout` en `:core` concentra la normalización
   de proporciones, el cálculo de columnas/alturas y el troceado en filas, con
   tests en `core/src/test`.
