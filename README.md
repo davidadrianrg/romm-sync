@@ -52,7 +52,7 @@ It runs natively on **Android** (phone or handheld) and on **Linux** (x86_64 and
 - **Wi‑Fi only** downloads so mobile data is never touched.
 - **Scan library** finds games you already have on disk (for example copied from your PC) and marks them as downloaded.
 - **Upload a ROM you own** from your device to RomM.
-- **Shelf** view with your downloaded games, multi-disc titles grouped into a single entry.
+- **Shelf** view with your downloaded games, multi-disc titles grouped into a single entry. Covers keep their real aspect ratio (square, 4:3, portrait…) and the shelf follows the app's light/dark Material 3 theme; the shelf behavior is inspired by Jump's layout, with no code or assets reused.
 
 ### Save sync that doesn't lose saves
 

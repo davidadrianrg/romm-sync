@@ -2,8 +2,8 @@ package es.davidrg.rommsync.ui.screens
 
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,12 +17,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -35,15 +37,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -53,26 +54,21 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
+import coil.compose.rememberAsyncImagePainter
+import coil.request.ImageRequest
 import es.davidrg.rommsync.RomMSyncApplication
 import es.davidrg.rommsync.core.i18n.tr
+import es.davidrg.rommsync.core.library.ShelfLayout
 import es.davidrg.rommsync.data.local.ServerConfig
 import es.davidrg.rommsync.ui.viewmodel.ShelfItem
 import es.davidrg.rommsync.ui.viewmodel.ShelfViewModel
 
-// ── Paleta de la estantería ──────────────────────────────────────────
-private val ShelfBgTop = Color(0xFF1D130C)
-private val ShelfBgBottom = Color(0xFF0A0705)
-private val WoodLight = Color(0xFF9A6636)
-private val WoodMid = Color(0xFF5E3A1E)
-private val WoodDark = Color(0xFF351E0E)
-private val ShelfCream = Color(0xFFF4E4C9)
-private val ShelfAmber = Color(0xFFD9A15B)
-
 /**
- * Estantería retro: todos los juegos descargados, agrupados por juego y con
- * la carátula apoyada sobre una balda de madera. El detalle se abre dentro
- * de la propia pestaña (no navega a Biblioteca).
+ * Estantería: todos los juegos descargados, agrupados por juego y apoyados
+ * sobre baldas con los colores del tema Material 3 (claro y oscuro). Cada
+ * carátula conserva su proporción real y se muestra completa; el detalle se
+ * abre dentro de la propia pestaña (no navega a Biblioteca).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -103,6 +99,9 @@ fun ShelfScreen() {
     var selectedRomId by remember { mutableStateOf<Int?>(null) }
     var pendingDelete by remember { mutableStateOf<ShelfItem?>(null) }
     var platformFilter by remember { mutableStateOf<String?>(null) }
+    // Ratios ya medidos por URL: al hacer scroll y volver a una tarjeta no
+    // se recoloca con el ratio de respaldo.
+    val ratioCache = remember { mutableStateMapOf<String, Float>() }
     val selected = items.firstOrNull { it.rom.id == selectedRomId }
 
     val platformsInShelf = remember(items) {
@@ -128,7 +127,14 @@ fun ShelfScreen() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(ShelfBgTop, ShelfBgBottom))),
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.background,
+                        MaterialTheme.colorScheme.surfaceContainerLow,
+                    ),
+                ),
+            ),
     ) {
         Column(Modifier.fillMaxSize()) {
             ShelfHeader(count = visibleItems.size)
@@ -140,17 +146,29 @@ fun ShelfScreen() {
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     item {
-                        ShelfFilterChip(
-                            label = tr("shelf.filter.all"),
+                        FilterChip(
                             selected = platformFilter == null,
                             onClick = { platformFilter = null },
+                            label = {
+                                Text(
+                                    tr("shelf.filter.all"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            },
                         )
                     }
                     items(platformsInShelf, key = { it.first }) { (slug, label) ->
-                        ShelfFilterChip(
-                            label = label,
+                        FilterChip(
                             selected = platformFilter == slug,
                             onClick = { platformFilter = slug },
+                            label = {
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
                         )
                     }
                 }
@@ -161,7 +179,7 @@ fun ShelfScreen() {
                 loading && items.isEmpty() -> Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
-                ) { CircularProgressIndicator(color = ShelfAmber) }
+                ) { CircularProgressIndicator() }
 
                 items.isEmpty() -> Box(
                     modifier = Modifier.fillMaxSize().padding(32.dp),
@@ -170,30 +188,43 @@ fun ShelfScreen() {
                     Text(
                         tr("shelf.empty"),
                         style = MaterialTheme.typography.bodyLarge,
-                        color = ShelfCream.copy(alpha = 0.65f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
                 }
 
                 else -> BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val columns = ((maxWidth - 24.dp) / 104.dp).toInt().coerceAtLeast(2)
+                    val horizontalPadding = 12.dp
+                    val spacing = 10.dp
+                    val columns = ShelfLayout.columnsForWidth(
+                        availableWidthDp = maxWidth.value,
+                        horizontalPaddingDp = horizontalPadding.value,
+                        minCardWidthDp = 104f,
+                        spacingDp = spacing.value,
+                        minColumns = 2,
+                    )
+                    val rows = ShelfLayout.rows(visibleItems, columns)
                     LazyColumn(
                         contentPadding = PaddingValues(
-                            start = 12.dp, end = 12.dp, top = 4.dp, bottom = 28.dp,
+                            start = horizontalPadding,
+                            end = horizontalPadding,
+                            top = 4.dp,
+                            bottom = 28.dp,
                         ),
                         verticalArrangement = Arrangement.spacedBy(20.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        items(visibleItems.chunked(columns)) { rowItems ->
+                        items(rows, key = { row -> row.first().rom.id }) { rowItems ->
                             Column {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(spacing),
                                     verticalAlignment = Alignment.Bottom,
                                 ) {
                                     rowItems.forEach { item ->
                                         ShelfCard(
                                             item = item,
+                                            ratioCache = ratioCache,
                                             modifier = Modifier.weight(1f),
                                             onClick = { selectedRomId = item.rom.id },
                                         )
@@ -203,7 +234,7 @@ fun ShelfScreen() {
                                     }
                                 }
                                 Spacer(Modifier.height(6.dp))
-                                WoodPlank()
+                                ShelfPlank()
                             }
                         }
                     }
@@ -283,71 +314,58 @@ private fun ShelfHeader(count: Int) {
                 tr("nav.shelf"),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
-                color = ShelfCream,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
                 tr("shelf.subtitle"),
                 style = MaterialTheme.typography.bodySmall,
-                color = ShelfCream.copy(alpha = 0.55f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         if (count > 0) {
             Text(
                 tr("shelf.count", count.toString()),
                 style = MaterialTheme.typography.labelMedium,
-                color = Color(0xFF241407),
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(ShelfAmber)
+                    .background(MaterialTheme.colorScheme.primaryContainer)
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             )
         }
     }
 }
 
-/** Chip de filtro por plataforma, con la paleta de la estantería. */
+/** Balda con los tokens del tema: superficie elevada + borde inferior. */
 @Composable
-private fun ShelfFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = {
-            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        },
-        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-            containerColor = Color(0x331D130C),
-            labelColor = ShelfCream,
-            selectedContainerColor = ShelfAmber,
-            selectedLabelColor = Color(0xFF241407),
-        ),
-    )
-}
-
-/** Balda de madera con brillo superior y sombra inferior. */
-@Composable
-private fun WoodPlank() {
+private fun ShelfPlank() {
+    val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth()) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(2.dp)
-                .background(Color(0xFFB07C46)),
+                .background(colors.outlineVariant),
         )
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(14.dp)
+                .height(10.dp)
                 .background(
                     Brush.verticalGradient(
-                        listOf(WoodLight, WoodMid, WoodDark),
+                        listOf(
+                            colors.surfaceContainerHighest,
+                            colors.surfaceContainerHigh,
+                            colors.surfaceContainerLow,
+                        ),
                     ),
                 ),
         )
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(3.dp)
-                .background(Color.Black.copy(alpha = 0.45f)),
+                .height(2.dp)
+                .background(colors.outline.copy(alpha = 0.45f)),
         )
     }
 }
@@ -356,106 +374,137 @@ private fun WoodPlank() {
 @Composable
 private fun ShelfCard(
     item: ShelfItem,
+    ratioCache: MutableMap<String, Float>,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val context = LocalContext.current
     val cover = item.rom.coverUrlLarge ?: item.rom.coverUrlSmall
-    Box(
-        modifier = modifier
-            .shadow(8.dp, RoundedCornerShape(4.dp))
-            .clip(RoundedCornerShape(4.dp))
-            .background(Color(0xFF241A12))
-            .border(1.dp, Color(0x55FFD9A0), RoundedCornerShape(4.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onClick),
+    val request = remember(cover, context) {
+        cover?.let {
+            ImageRequest.Builder(context)
+                .data(it.replace(" ", "%20"))
+                .crossfade(true)
+                .build()
+        }
+    }
+    val painter = rememberAsyncImagePainter(model = request)
+    val state = painter.state
+    val intrinsic = painter.intrinsicSize
+    val measuredRatio = if (state is AsyncImagePainter.State.Success) {
+        ShelfLayout.normalizeRatio(intrinsic.width, intrinsic.height)
+    } else {
+        null
+    }
+    val ratio = measuredRatio
+        ?: cover?.let { ratioCache[it] }
+        ?: ShelfLayout.FALLBACK_RATIO
+    LaunchedEffect(cover, measuredRatio) {
+        if (cover != null && measuredRatio != null) {
+            ratioCache[cover] = measuredRatio
+        }
+    }
+    val showImage = cover != null && state is AsyncImagePainter.State.Success
+
+    Card(
+        modifier = modifier.combinedClickable(onClick = onClick, onLongClick = onClick),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant,
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(0.70f)
-                .background(Color(0xFF2A2018)),
-        ) {
-            if (cover != null) {
-                AsyncImage(
-                    model = cover,
-                    contentDescription = item.rom.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Text(
-                    item.rom.name,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = ShelfCream,
-                    textAlign = TextAlign.Center,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.align(Alignment.Center).padding(10.dp),
-                )
+        Column(Modifier.fillMaxWidth().padding(6.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(ratio)
+                    .clip(MaterialTheme.shapes.small)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                contentAlignment = Alignment.Center,
+            ) {
+                // El painter debe estar adjunto a un Image para que Coil
+                // arranque la carga (aunque aún esté en Loading).
+                if (cover != null) {
+                    Image(
+                        painter = painter,
+                        contentDescription = item.rom.name,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                if (!showImage) {
+                    // Placeholder con el nombre mientras carga, si falla o si no hay carátula.
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            item.rom.name,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(8.dp),
+                        )
+                    }
+                }
             }
 
-            // Degradado inferior para que el título se lea sobre la portada
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(40.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f)),
-                        ),
-                    ),
-            )
+            Spacer(Modifier.height(6.dp))
+
             Text(
                 item.rom.name,
                 style = MaterialTheme.typography.labelMedium,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
             )
 
-            // Badge de plataforma
-            Text(
-                item.platformLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = ShelfCream,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(5.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(Color(0xCC1A110A))
-                    .border(1.dp, Color(0x66D9A15B), RoundedCornerShape(4.dp))
-                    .padding(horizontal = 5.dp, vertical = 1.dp),
-            )
+            Spacer(Modifier.height(4.dp))
 
-            if (item.discCount > 1) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    "×${item.discCount}",
+                    item.platformLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF241407),
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(5.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(ShelfAmber)
+                        .clip(MaterialTheme.shapes.extraSmall)
+                        .background(MaterialTheme.colorScheme.secondaryContainer)
                         .padding(horizontal = 5.dp, vertical = 1.dp),
                 )
-            }
-
-            if (item.isManualDownloaded) {
-                Box(
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                        .width(7.dp)
-                        .height(7.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(ShelfAmber),
-                )
+                if (item.discCount > 1) {
+                    Text(
+                        "×${item.discCount}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier
+                            .clip(MaterialTheme.shapes.extraSmall)
+                            .background(MaterialTheme.colorScheme.tertiaryContainer)
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
+                if (item.isManualDownloaded) {
+                    Box(
+                        Modifier
+                            .size(8.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.tertiary),
+                    )
+                }
             }
         }
     }

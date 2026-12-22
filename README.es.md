@@ -52,7 +52,7 @@ Funciona de forma nativa en **Android** (móvil o portátil) y en **Linux** (App
 - **Solo Wi‑Fi** para descargas, sin gastar datos móviles.
 - **Escanear biblioteca** detecta los juegos que ya tienes en disco (por ejemplo copiados desde el PC) y los marca como descargados.
 - **Sube a RomM una ROM que tengas** en el dispositivo.
-- Vista **Estantería** con tus juegos descargados, agrupando los títulos multidisco en una sola entrada.
+- Vista **Estantería** con tus juegos descargados, agrupando los títulos multidisco en una sola entrada. Cada carátula conserva su proporción real (cuadrada, 4:3, retrato…) y la balda sigue el tema Material 3 claro/oscuro de la app; el comportamiento está inspirado en la estantería de Jump, sin reutilizar código ni assets.
 
 ### Sincronización de saves sin perder partidas
 

@@ -4,19 +4,28 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.loadImageBitmap
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import es.davidrg.rommsync.core.library.ShelfLayout
 import es.davidrg.rommsync.core.remote.RomBrowse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -73,6 +82,73 @@ private fun CoverPlaceholder(aspectRatio: Float) {
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
             modifier = Modifier.size(32.dp),
         )
+    }
+}
+
+/** Estado medido de una portada de la Estantería. */
+data class ShelfCoverState(
+    val bitmap: ImageBitmap?,
+    val ratio: Float,
+)
+
+/**
+ * Mide el ratio real de la portada de la Estantería (ancho/alto intrínseco
+ * del bitmap decodificado). Guarda el resultado en [ratioCache] por URL para
+ * que al hacer scroll y volver a la tarjeta no se vea el tamaño de respaldo.
+ */
+@Composable
+fun rememberShelfCover(
+    coverUrl: String?,
+    pathCover: String?,
+    serverUrl: String,
+    ratioCache: MutableMap<String, Float>,
+): ShelfCoverState {
+    val url = resolveMediaUrl(coverUrl, pathCover, serverUrl)?.replace(" ", "%20")
+    val bitmap = if (url != null) produceCover(url) else null
+    val measured = bitmap?.let { ShelfLayout.normalizeRatio(it.width, it.height) }
+    val ratio = measured ?: url?.let { ratioCache[it] } ?: ShelfLayout.FALLBACK_RATIO
+    LaunchedEffect(url, measured) {
+        if (url != null && measured != null) ratioCache[url] = measured
+    }
+    return ShelfCoverState(bitmap = bitmap, ratio = ratio)
+}
+
+/**
+ * Portada de la Estantería a su proporción real, mostrada completa
+ * (ContentScale.Fit) y con placeholder + nombre si aún no hay imagen.
+ */
+@Composable
+fun ShelfCoverImage(
+    cover: ShelfCoverState,
+    gameName: String,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .aspectRatio(cover.ratio)
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        contentAlignment = Alignment.Center,
+    ) {
+        val bitmap = cover.bitmap
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = gameName,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Text(
+                gameName,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(8.dp),
+            )
+        }
     }
 }
 
