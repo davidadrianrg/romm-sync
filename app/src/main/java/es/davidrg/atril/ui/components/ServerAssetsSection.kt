@@ -5,21 +5,27 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -108,23 +114,37 @@ fun ServerAssetsSection(
         }
     }
 
-    Spacer(modifier = Modifier.size(20.dp))
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                tr("saves.server.title"),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f),
-            )
-            if (loading || uploading) {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-            } else {
-                IconButton(onClick = { reload() }) {
-                    Icon(Icons.Filled.Refresh, contentDescription = tr("saves.server.refresh"))
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Filled.Save,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                Text(
+                    tr("saves.server.title"),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                if (loading || uploading) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                } else {
+                    IconButton(onClick = { reload() }) {
+                        Icon(Icons.Filled.Refresh, contentDescription = tr("saves.server.refresh"))
+                    }
                 }
             }
-        }
 
         if (!loading && saves.isEmpty() && states.isEmpty()) {
             Text(
@@ -179,10 +199,10 @@ fun ServerAssetsSection(
             )
         }
 
-        Spacer(modifier = Modifier.height(4.dp))
         FilledTonalButton(
             onClick = { picker.launch(arrayOf("*/*")) },
             enabled = !uploading && serverUrl.isNotBlank() && apiKey.isNotBlank(),
+            shape = RoundedCornerShape(14.dp),
         ) {
             Text(tr("saves.server.manual"))
         }
@@ -201,6 +221,7 @@ fun ServerAssetsSection(
         message?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
         }
+        }
     }
 }
 
@@ -213,7 +234,12 @@ private fun AssetRow(
 ) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(fileName, style = MaterialTheme.typography.bodySmall)
+            Text(
+                fileName,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
             Text(
                 meta.ifBlank { label },
                 style = MaterialTheme.typography.labelSmall,
@@ -223,20 +249,24 @@ private fun AssetRow(
         if (trailing != null) {
             trailing()
         } else {
-            Text(
-                label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = RoundedCornerShape(999.dp),
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
         }
     }
 }
 
 /** "2026-09-25T16:24:05" → "2026-09-25 16:24". */
-internal fun formatServerDate(raw: String?): String {
-    val clean = raw?.replace('T', ' ')?.trim() ?: return ""
-    return if (clean.length >= 16) clean.take(16) else clean
-}
+internal fun formatServerDate(raw: String?): String =
+    es.davidrg.atril.core.ui.DetailFormat.formatServerDate(raw)
 
 internal fun displayName(context: Context, uri: Uri): String? =
     context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)

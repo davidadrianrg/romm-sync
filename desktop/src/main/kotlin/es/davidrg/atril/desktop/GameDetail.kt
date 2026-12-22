@@ -1,10 +1,14 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package es.davidrg.atril.desktop
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -19,11 +23,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,6 +37,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,20 +50,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import es.davidrg.atril.core.i18n.tr
 import es.davidrg.atril.core.remote.dto.RomDto
+import es.davidrg.atril.core.ui.DetailFormat
 import java.net.URI
 
 /**
- * Detalle de juego — paridad con el RomDetailSheet de Android: portada,
- * metadata IGDB, resumen expandible, screenshots con visor a pantalla
- * completa, filas de metadatos del fichero, acciones de descarga/eliminación
- * y configuración de sync por juego.
+ * Detalle de juego en escritorio — misma jerarquía que el RomDetailSheet de
+ * Android: cabecera con portada, título y chips; acciones destacadas; y
+ * tarjetas de sección para sinopsis, multimedia, información, ficheros,
+ * etiquetas, guardados del servidor y sincronización.
  */
 @Composable
 fun GameDetailPanel(card: GameCard, state: DesktopAppState) {
@@ -72,24 +80,27 @@ fun GameDetailPanel(card: GameCard, state: DesktopAppState) {
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showMatchDialog by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = state::closeGame) {
+            OutlinedButton(
+                onClick = state::closeGame,
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Icon(AppIcons.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
                 Text(tr("game.back"))
             }
-            Spacer(Modifier.width(12.dp))
-            Text(
-                rep.name,
-                style = MaterialTheme.typography.headlineSmall,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
         }
-        Spacer(Modifier.height(16.dp))
 
-        Row(Modifier.fillMaxWidth()) {
-            Box(Modifier.width(220.dp)) {
+        // ── Cabecera: portada, título y chips ──────────────────────────
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            Box(Modifier.width(200.dp)) {
                 CoverImage(
                     coverUrl = rep.urlCover,
                     pathCover = rep.pathCoverLarge ?: rep.pathCoverSmall,
@@ -97,99 +108,143 @@ fun GameDetailPanel(card: GameCard, state: DesktopAppState) {
                     aspectRatio = 2f / 3f,
                 )
             }
-            Spacer(Modifier.width(24.dp))
-            Column(Modifier.weight(1f)) {
-                rep.platformSlug?.let {
-                    Text(
-                        it.uppercase(),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    rep.name,
+                    style = MaterialTheme.typography.headlineSmall,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                rep.platformSlug?.let { slug ->
+                    DetailChip(
+                        text = slug.uppercase(),
+                        container = MaterialTheme.colorScheme.primaryContainer,
+                        content = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                 }
-                val metaLine = buildList {
-                    if (rep.regions.isNotEmpty()) add(regionsLabel(rep))
-                    rep.revision?.takeIf { it.isNotBlank() }?.let { add(tr("game.revision", it)) }
-                    releaseYear(rep)?.let { add("$it") }
-                }.joinToString(" • ")
-                if (metaLine.isNotBlank()) {
-                    Text(
-                        metaLine,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (rep.regions.isNotEmpty()) {
+                        DetailChip(regionsLabel(rep))
+                    }
+                    rep.revision?.takeIf { it.isNotBlank() }?.let {
+                        DetailChip(tr("game.revision", it))
+                    }
+                    releaseYear(rep)?.let { DetailChip("$it") }
+                    when {
+                        card.downloaded -> DetailChip(
+                            text = tr("game.detail.status.downloaded"),
+                            container = MaterialTheme.colorScheme.secondaryContainer,
+                            content = MaterialTheme.colorScheme.onSecondaryContainer,
+                            icon = AppIcons.Done,
+                        )
+                        downloading -> DetailChip(
+                            text = tr("game.detail.status.downloading"),
+                            container = MaterialTheme.colorScheme.tertiaryContainer,
+                            content = MaterialTheme.colorScheme.onTertiaryContainer,
+                        )
+                        else -> DetailChip(
+                            text = tr("game.detail.status.not_downloaded"),
+                            container = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            content = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 ratingRow(rep)
-                Spacer(Modifier.height(8.dp))
-                ChipsFlow(rep)
-                Spacer(Modifier.height(8.dp))
-                rep.summary?.let { summary ->
-                    Text(
-                        summary,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = if (expandedSummary) Int.MAX_VALUE else 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (summary.length > 120) {
-                        TextButton(onClick = { expandedSummary = !expandedSummary }) {
-                            Text(if (expandedSummary) tr("game.summary.show_less") else tr("game.summary.show_more"))
+            }
+        }
+
+        // ── Acciones principales ───────────────────────────────────────
+        GameDetailSection(
+            title = tr("game.detail.section.actions"),
+            icon = AppIcons.Download,
+        ) {
+            when {
+                card.downloaded -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            AppIcons.CheckCircle,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            tr("common.downloaded"),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(
+                            onClick = { showDeleteDialog = true },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error,
+                            ),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                        ) {
+                            Icon(AppIcons.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(tr("game.delete_download"))
+                        }
+                        if (state.isManualDownloaded(card)) {
+                            Spacer(Modifier.width(10.dp))
+                            OutlinedButton(
+                                onClick = { state.unmarkDownloadedManually(card) },
+                                shape = RoundedCornerShape(14.dp),
+                            ) {
+                                Text(tr("library.unmark_downloaded"))
+                            }
                         }
                     }
                 }
+                downloading -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(tr("common.downloading"))
+                    }
+                }
+                else -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Button(
+                            onClick = { state.enqueue(card) },
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            Icon(AppIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(tr("common.download"))
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        OutlinedButton(
+                            onClick = { state.markDownloadedManually(card) },
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            Text(tr("library.mark_downloaded"))
+                        }
+                    }
+                }
+            }
+        }
 
-                Spacer(Modifier.height(12.dp))
-                DetailRow(tr("game.info.file"), rep.fileName)
-                DetailRow(tr("game.info.size"), formatBytes(rep.fileSizeBytes))
-                rep.fileNameNoTags?.let { DetailRow(tr("game.info.clean_name"), it) }
-                rep.fileExtension?.let { DetailRow(tr("game.info.extension"), it) }
-                if (card.discCount > 1) DetailRow(tr("game.info.multi_file"), tr("game.info.multi_file_value", card.discCount))
-                rep.igdbId?.let { DetailRow("IGDB ID", it.toString()) }
-
-                Spacer(Modifier.height(16.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    when {
-                        card.downloaded -> {
-                            Icon(
-                                AppIcons.CheckCircle,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(tr("common.downloaded"), color = MaterialTheme.colorScheme.secondary)
-                            Spacer(Modifier.width(16.dp))
-                            OutlinedButton(
-                                onClick = { showDeleteDialog = true },
-                                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
-                                    contentColor = MaterialTheme.colorScheme.error,
-                                ),
-                            ) {
-                                Icon(AppIcons.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(tr("game.delete_download"))
-                            }
-                            if (state.isManualDownloaded(card)) {
-                                Spacer(Modifier.width(10.dp))
-                                OutlinedButton(onClick = { state.unmarkDownloadedManually(card) }) {
-                                    Text(tr("library.unmark_downloaded"))
-                                }
-                            }
-                        }
-                        downloading -> {
-                            CircularProgressIndicator(Modifier.size(18.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Text(tr("common.downloading"))
-                        }
-                        else -> {
-                            Button(onClick = { state.enqueue(card) }) {
-                                Icon(AppIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(tr("common.download"))
-                            }
-                            Spacer(Modifier.width(10.dp))
-                            OutlinedButton(onClick = { state.markDownloadedManually(card) }) {
-                                Text(tr("library.mark_downloaded"))
-                            }
-                        }
+        // ── Sinopsis legible / colapsable ──────────────────────────────
+        rep.summary?.takeIf { it.isNotBlank() }?.let { summary ->
+            GameDetailSection(
+                title = tr("game.detail.section.synopsis"),
+                icon = AppIcons.Album,
+            ) {
+                Text(
+                    summary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = if (expandedSummary) Int.MAX_VALUE else 4,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (summary.length > 160) {
+                    TextButton(onClick = { expandedSummary = !expandedSummary }) {
+                        Text(if (expandedSummary) tr("game.summary.show_less") else tr("game.summary.show_more"))
                     }
                 }
             }
@@ -198,67 +253,152 @@ fun GameDetailPanel(card: GameCard, state: DesktopAppState) {
         // ── Multimedia ──
         val screenshots = rep.mergedScreenshots
         if (screenshots.isNotEmpty() || rep.youtubeVideoId != null) {
-            Spacer(Modifier.height(20.dp))
-            Text(tr("game.media.title"), style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(8.dp))
-            if (screenshots.isNotEmpty()) {
-                var viewerIndex by remember { mutableStateOf<Int?>(null) }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(screenshots.size) { index ->
-                        val url = resolveMediaUrl(null, screenshots[index], state.config.serverUrl)
-                        ScreenshotThumb(url) { viewerIndex = index }
+            GameDetailSection(
+                title = tr("game.media.title"),
+                icon = AppIcons.Image,
+            ) {
+                if (screenshots.isNotEmpty()) {
+                    var viewerIndex by remember { mutableStateOf<Int?>(null) }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(screenshots.size) { index ->
+                            val url = resolveMediaUrl(null, screenshots[index], state.config.serverUrl)
+                            ScreenshotThumb(url) { viewerIndex = index }
+                        }
+                    }
+                    viewerIndex?.let { index ->
+                        ScreenshotViewerDialog(
+                            urls = screenshots.map { resolveMediaUrl(null, it, state.config.serverUrl) },
+                            initialIndex = index,
+                            onDismiss = { viewerIndex = null },
+                        )
                     }
                 }
-                viewerIndex?.let { index ->
-                    ScreenshotViewerDialog(
-                        urls = screenshots.map { resolveMediaUrl(null, it, state.config.serverUrl) },
-                        initialIndex = index,
-                        onDismiss = { viewerIndex = null },
-                    )
-                }
-            }
-            rep.youtubeVideoId?.let { videoId ->
-                if (screenshots.isNotEmpty()) Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = { openTrailer(videoId) }) {
-                    Icon(AppIcons.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(tr("game.media.watch_trailer"))
+                rep.youtubeVideoId?.let { videoId ->
+                    OutlinedButton(
+                        onClick = { openTrailer(videoId) },
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Icon(AppIcons.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(tr("game.media.watch_trailer"))
+                    }
                 }
             }
         }
 
-        // ── Config de sync por juego ──
-        if (card.downloaded) {
-            Spacer(Modifier.height(20.dp))
-            HorizontalDivider()
-            Spacer(Modifier.height(12.dp))
-            RomSyncConfigSection(card, state, romsVersion)
+        // ── Información del fichero ────────────────────────────────────
+        GameDetailSection(
+            title = tr("game.detail.section.info"),
+            icon = AppIcons.Storage,
+        ) {
+            val rows = buildList {
+                add(tr("game.info.file") to rep.fileName)
+                add(tr("game.info.size") to DetailFormat.formatBytes(rep.fileSizeBytes))
+                rep.fileNameNoTags?.let { add(tr("game.info.clean_name") to it) }
+                rep.fileExtension?.let { add(tr("game.info.extension") to it) }
+                if (card.discCount > 1) {
+                    add(tr("game.info.multi_file") to tr("game.info.multi_file_value", card.discCount))
+                }
+                rep.igdbId?.let { add(tr("game.detail.info.igdb") to it.toString()) }
+            }
+            rows.forEachIndexed { index, (label, value) ->
+                DetailRow(label, value)
+                if (index < rows.lastIndex) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                }
+            }
         }
 
         // ── Archivos de la entrada (multi-disc = varios files en una ROM) ──
         if (rep.multi || rep.hasMultipleFiles || rep.files.size > 1) {
-            Spacer(Modifier.height(20.dp))
-            val fileRows = rep.files.ifEmpty { listOf(es.davidrg.atril.core.remote.dto.RomFileDto(rep.fileName, rep.fileSizeBytes)) }
-            Text(tr("game.files.title", fileRows.size), style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(4.dp))
-            fileRows.forEach { file ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(file.filename, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            GameDetailSection(
+                title = tr("game.detail.section.files"),
+                icon = AppIcons.Folder,
+            ) {
+                val fileRows = rep.files.ifEmpty {
+                    listOf(es.davidrg.atril.core.remote.dto.RomFileDto(rep.fileName, rep.fileSizeBytes))
+                }
+                if (fileRows.isEmpty()) {
                     Text(
-                        formatBytes(file.size),
+                        tr("game.detail.files.empty"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                fileRows.forEachIndexed { index, file ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            file.filename,
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            DetailFormat.formatBytes(file.size),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (index < fileRows.lastIndex) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    }
+                }
             }
         }
 
-        // ── Guardados y estados en el servidor (fecha + subida manual) ──
+        // ── Etiquetas: idiomas y géneros ───────────────────────────────
+        if (rep.languages.isNotEmpty() || rep.genres.isNotEmpty()) {
+            GameDetailSection(
+                title = tr("game.detail.section.tags"),
+                icon = AppIcons.Casino,
+            ) {
+                if (rep.languages.isNotEmpty()) {
+                    Text(
+                        tr("game.detail.tags.languages"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        rep.languages.take(8).forEach { DetailChip(it) }
+                    }
+                }
+                if (rep.genres.isNotEmpty()) {
+                    Text(
+                        tr("game.detail.tags.genres"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        rep.genres.take(8).forEach { DetailChip(it) }
+                    }
+                }
+            }
+        }
+
+        // ── Guardados y estados en el servidor (tarjeta) ───────────────
         ServerAssetsPanel(rep.id, state)
 
+        // ── Config de sync por juego (tarjeta) ─────────────────────────
+        if (card.downloaded) {
+            RomSyncConfigSection(card, state, romsVersion)
+        }
+
         // ── Buscar coincidencia (si el escaneo no reconoció el juego) ──
-        Spacer(Modifier.height(12.dp))
-        OutlinedButton(onClick = { showMatchDialog = true }) {
+        OutlinedButton(
+            onClick = { showMatchDialog = true },
+            shape = RoundedCornerShape(14.dp),
+        ) {
             Text(tr("library.match.title"))
         }
         if (showMatchDialog) {
@@ -297,6 +437,66 @@ fun GameDetailPanel(card: GameCard, state: DesktopAppState) {
     }
 }
 
+/** Tarjeta de sección del detalle (equivalente a DetailSection de Android). */
+@Composable
+private fun GameDetailSection(
+    title: String,
+    icon: ImageVector,
+    trailing: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                trailing?.invoke()
+            }
+            content()
+        }
+    }
+}
+
+/** Chip compacto redondeado usado en cabecera y etiquetas del detalle. */
+@Composable
+private fun DetailChip(
+    text: String,
+    container: Color = MaterialTheme.colorScheme.secondaryContainer,
+    content: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    icon: ImageVector? = null,
+) {
+    Surface(color = container, shape = RoundedCornerShape(999.dp)) {
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+            }
+            Text(text, style = MaterialTheme.typography.labelMedium, color = content)
+        }
+    }
+}
+
 /** Sección "Sincronización de partidas" del detalle (exclusión + ruta + copias). */
 @Composable
 private fun RomSyncConfigSection(card: GameCard, state: DesktopAppState, romsVersion: Int) {
@@ -304,78 +504,89 @@ private fun RomSyncConfigSection(card: GameCard, state: DesktopAppState, romsVer
     var excluded by remember(card, romsVersion) { mutableStateOf(entry.excludedFromSync) }
     var savesPath by remember(card, romsVersion) { mutableStateOf(entry.savesPathOverride ?: "") }
 
-    Text(tr("common.save_sync"), style = MaterialTheme.typography.titleMedium)
-    Spacer(Modifier.height(8.dp))
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(tr("game.sync.exclude"), style = MaterialTheme.typography.bodyMedium)
-            Text(
-                tr("game.sync.exclude_hint"),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    GameDetailSection(
+        title = tr("common.save_sync"),
+        icon = AppIcons.Sync,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(tr("game.sync.exclude"), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    tr("game.sync.exclude_hint"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = excluded, onCheckedChange = {
+                excluded = it
+                state.setRomExcluded(card.rep.id, it)
+            })
         }
-        Switch(checked = excluded, onCheckedChange = {
-            excluded = it
-            state.setRomExcluded(card.rep.id, it)
-        })
-    }
-    Spacer(Modifier.height(12.dp))
-    Text(
-        if (entry.savesPathOverride.isNullOrBlank()) tr("game.sync.path_inherited")
-        else tr("game.sync.path_custom"),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.primary,
-    )
-    Spacer(Modifier.height(6.dp))
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
-            savesPath,
-            { savesPath = it },
-            label = { Text(tr("game.sync.path_label")) },
-            singleLine = true,
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(8.dp))
-        IconButton(onClick = { pickDirectory(tr("game.sync.saves_folder"), savesPath)?.let { savesPath = it } }) {
-            Icon(AppIcons.FolderOpen, contentDescription = tr("common.select_folder"))
-        }
-    }
-    Spacer(Modifier.height(6.dp))
-    Row {
-        TextButton(onClick = {
-            state.setRomSavesPath(card.rep.id, savesPath)
-            state.showSnackbar(tr("game.sync.path_saved"))
-        }) { Text(tr("game.sync.save_path")) }
-        if (!entry.savesPathOverride.isNullOrBlank() || savesPath.isNotBlank()) {
-            TextButton(onClick = {
-                savesPath = ""
-                state.setRomSavesPath(card.rep.id, null)
-            }) { Text(tr("game.sync.reset")) }
-        }
-    }
 
-    // ── Historial de copias de seguridad (versionado de saves) ──
-    val versions = remember(card, romsVersion, state.downloadedVersion.collectAsState().value) {
-        state.saveBackupVersions(card.rep.id)
-    }
-    if (versions.isNotEmpty()) {
-        Spacer(Modifier.height(12.dp))
-        HorizontalDivider()
-        Spacer(Modifier.height(12.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+        Text(
+            if (entry.savesPathOverride.isNullOrBlank()) tr("game.sync.path_inherited")
+            else tr("game.sync.path_custom"),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                savesPath,
+                { savesPath = it },
+                label = { Text(tr("game.sync.path_label")) },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            IconButton(onClick = { pickDirectory(tr("game.sync.saves_folder"), savesPath)?.let { savesPath = it } }) {
+                Icon(AppIcons.FolderOpen, contentDescription = tr("common.select_folder"))
+            }
+        }
+        Row {
+            TextButton(onClick = {
+                state.setRomSavesPath(card.rep.id, savesPath)
+                state.showSnackbar(tr("game.sync.path_saved"))
+            }) { Text(tr("game.sync.save_path")) }
+            if (!entry.savesPathOverride.isNullOrBlank() || savesPath.isNotBlank()) {
+                TextButton(onClick = {
+                    savesPath = ""
+                    state.setRomSavesPath(card.rep.id, null)
+                }) { Text(tr("game.sync.reset")) }
+            }
+        }
+
+        // ── Historial de copias de seguridad (versionado de saves) ──
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        val versions = remember(card, romsVersion, state.downloadedVersion.collectAsState().value) {
+            state.saveBackupVersions(card.rep.id)
+        }
         Text(tr("game.backups.title", versions.size), style = MaterialTheme.typography.titleSmall)
         Text(
             tr("game.backups.hint"),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(6.dp))
+        if (versions.isEmpty()) {
+            Text(
+                tr("game.detail.backups.empty"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         versions.take(10).forEach { v ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(v.fileName, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        "${formatTimestamp(v.timestamp)} · ${formatBytes(v.sizeBytes)}${
+                        v.fileName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        "${DetailFormat.formatDateTime(v.timestamp)} · ${DetailFormat.formatBytes(v.sizeBytes)}${
                             if (v.fromServer) " · " + tr("game.backups.origin_romm") else ""
                         }",
                         style = MaterialTheme.typography.labelSmall,
@@ -390,42 +601,21 @@ private fun RomSyncConfigSection(card: GameCard, state: DesktopAppState, romsVer
 
 @Composable
 private fun DetailRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Text(
             label,
-            Modifier.width(130.dp),
+            Modifier.weight(1f),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Text(value, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ChipsFlow(rep: RomDto) {
-    val chips = buildList {
-        addAll(rep.genres.take(6))
-        addAll(rep.languages.take(6))
-    }
-    if (chips.isEmpty()) return
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        chips.forEach { AssistChipLike(it) }
-    }
-    Spacer(Modifier.height(4.dp))
-}
-
-@Composable
-private fun AssistChipLike(text: String) {
-    Box(
-        Modifier
-            .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(8.dp))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-    ) {
         Text(
-            text,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            value,
+            Modifier.weight(1.4f),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.End,
         )
     }
 }

@@ -55,6 +55,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -71,6 +72,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,6 +85,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import es.davidrg.atril.core.i18n.tr
+import es.davidrg.atril.core.ui.ConfigCategory
 import es.davidrg.atril.core.library.ShelfLayout
 import es.davidrg.atril.core.remote.dto.PlatformDto
 import es.davidrg.atril.core.remote.dto.RomDto
@@ -146,12 +149,12 @@ private fun AppNavigationRail(state: DesktopAppState, section: Section) {
     val activeDownloads = tasks.count { it.active }
 
     NavigationRail(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         header = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(12.dp))
                 Box(
-                    Modifier.size(40.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                    Modifier.size(44.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -162,7 +165,11 @@ private fun AppNavigationRail(state: DesktopAppState, section: Section) {
                     )
                 }
                 Spacer(Modifier.height(6.dp))
-                Text("Atril", style = MaterialTheme.typography.labelMedium)
+                Text(
+                    "Atril",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
             }
         },
     ) {
@@ -215,7 +222,15 @@ private fun RailItem(
                 Icon(icon, contentDescription = label)
             }
         },
-        label = { Text(label) },
+        label = { Text(label, maxLines = 1) },
+        alwaysShowLabel = true,
+        colors = NavigationRailItemDefaults.colors(
+            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            selectedTextColor = MaterialTheme.colorScheme.onSurface,
+            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        ),
     )
 }
 
@@ -1345,381 +1360,470 @@ fun SettingsScreen(state: DesktopAppState) {
     val connected by state.connected.collectAsState()
     val qrState by state.qrLogin.collectAsState()
     var showQrDialog by remember { mutableStateOf(false) }
+    var page by rememberSaveable { mutableStateOf<String?>(null) }
+    val currentCategory = page?.let { id -> ConfigCategory.entries.firstOrNull { it.id == id } }
+
+    val langTag by state.language.collectAsState()
+    val maxDowns by state.maxConcurrentDownloads.collectAsState()
+    val scanState by state.scanState.collectAsState()
+    val policy by state.conflictPolicy.collectAsState()
+    val updState by state.updateState.collectAsState()
+    var esdeDir by remember { mutableStateOf(state.config.esdeDataDir) }
+    val esdeRunning by state.esdeRunning.collectAsState()
+    val esdeStatus by state.esdeStatus.collectAsState()
+    var backupsKept by remember { mutableStateOf(DesktopConfig.backupsKept) }
+    var closeToTray by remember { mutableStateOf(DesktopConfig.closeToTray) }
+
+    fun summaryFor(category: ConfigCategory): String? = when (category) {
+        ConfigCategory.CONNECTION ->
+            if (connected) tr("config.hub.status.connected", serverUrl.value)
+            else tr("config.hub.status.not_connected")
+        ConfigCategory.LIBRARY ->
+            romsRoot.value.ifBlank { tr(category.subtitleKey) }
+        ConfigCategory.DOWNLOADS ->
+            tr("config.hub.status.downloads_parallel", maxDowns)
+        ConfigCategory.SAVE_SYNC ->
+            policy.displayName
+        ConfigCategory.ESDE ->
+            esdeDir.ifBlank { tr(category.subtitleKey) }
+        ConfigCategory.LANGUAGE -> when (langTag) {
+            "" -> tr("config.language.system")
+            "en" -> tr("config.language.en")
+            else -> tr("config.language.es")
+        }
+        ConfigCategory.UPDATES ->
+            tr("config.hub.status.version", updState.info?.currentVersion ?: DesktopConfig.appVersion)
+        ConfigCategory.SYSTEM ->
+            if (closeToTray) tr("config.hub.status.sync_on") else tr("config.hub.status.sync_off")
+        ConfigCategory.ABOUT ->
+            tr("config.hub.status.version", DesktopConfig.appVersion)
+    }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).widthIn(max = SettingsMaxWidth),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(tr("nav.settings"), style = MaterialTheme.typography.headlineSmall)
-        Spacer(Modifier.height(12.dp))
-
-        // ── Idioma ──
-        SettingsSection(icon = AppIcons.Storage, title = tr("config.language.title")) {
-            val langTag by state.language.collectAsState()
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(
-                    "" to tr("config.language.system"),
-                    "en" to tr("config.language.en"),
-                    "es" to tr("config.language.es"),
-                ).forEach { (tag, label) ->
-                    FilterChip(
-                        selected = langTag == tag,
-                        onClick = { state.setLanguage(tag) },
-                        label = { Text(label, style = MaterialTheme.typography.labelMedium) },
-                    )
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                tr("config.language.hint"),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        // ── Servidor ──
-        SettingsSection(icon = AppIcons.Storage, title = tr("settings.server.title")) {
-            OutlinedTextField(
-                serverUrl.value,
-                { serverUrl.value = it },
-                label = { Text(tr("settings.server.url")) },
-                placeholder = { Text(tr("settings.server.url_placeholder")) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(
-                    onClick = { showQrDialog = true; state.startQrLogin(serverUrl.value) },
-                    enabled = serverUrl.value.isNotBlank(),
-                ) { Text(tr("romm.connect_qr")) }
-                Spacer(Modifier.width(12.dp))
-                if (connected) {
-                    Icon(
-                        AppIcons.CheckCircle,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(tr("settings.server.connected"), color = MaterialTheme.colorScheme.secondary)
-                }
-            }
-            Text(
-                tr("romm.qr.hint"),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-            if (connected) {
-                Spacer(Modifier.height(8.dp))
-                androidx.compose.material3.OutlinedButton(
-                    onClick = {
-                        state.config.romsRoot = romsRoot.value
-                        state.disconnectRomM()
-                        serverUrl.value = ""
+        if (currentCategory == null) {
+            // ── Hub de Ajustes: tarjetas por categoría ──────────────────
+            Text(tr("nav.settings"), style = MaterialTheme.typography.headlineSmall)
+            Spacer(Modifier.height(2.dp))
+            ConfigCategory.entries.forEach { category ->
+                SettingsHubCard(
+                    icon = when (category) {
+                        ConfigCategory.CONNECTION -> AppIcons.Storage
+                        ConfigCategory.LIBRARY -> AppIcons.Folder
+                        ConfigCategory.DOWNLOADS -> AppIcons.Download
+                        ConfigCategory.SAVE_SYNC -> AppIcons.Sync
+                        ConfigCategory.ESDE -> AppIcons.Image
+                        ConfigCategory.LANGUAGE -> AppIcons.Language
+                        ConfigCategory.UPDATES -> AppIcons.Refresh
+                        ConfigCategory.SYSTEM -> AppIcons.Settings
+                        ConfigCategory.ABOUT -> AppIcons.Gamepad
                     },
-                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
-                ) { Text(tr("romm.disconnect")) }
-                Text(
-                    tr("romm.disconnect_hint"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp),
+                    title = tr(category.titleKey),
+                    subtitle = tr(category.subtitleKey),
+                    status = summaryFor(category),
+                    highlight = when (category) {
+                        ConfigCategory.CONNECTION -> connected
+                        ConfigCategory.SYSTEM -> closeToTray
+                        else -> false
+                    },
+                    onClick = { page = category.id },
                 )
             }
-        }
-
-        // ── Directorio de ROMs ──
-        SettingsSection(icon = AppIcons.Folder, title = tr("settings.roms.title")) {
-            OutlinedTextField(
-                romsRoot.value,
-                { romsRoot.value = it },
-                label = { Text(tr("common.roms_root_folder")) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(8.dp))
-            Row {
-                OutlinedButton(onClick = {
-                    pickDirectory(tr("common.roms_root_folder"), romsRoot.value)?.let { romsRoot.value = it }
-                }) {
-                    Icon(AppIcons.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(tr("common.select_folder"))
-                }
-                Spacer(Modifier.width(12.dp))
-                Button(onClick = { state.config.romsRoot = romsRoot.value }) { Text(tr("common.save")) }
-            }
-            Text(
-                tr("settings.roms.hint"),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        // ── Escanear biblioteca ──
-        SettingsSection(icon = AppIcons.Storage, title = tr("common.scan_library")) {
-            Text(
-                tr("settings.scan.description"),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(8.dp))
-            val scanState by state.scanState.collectAsState()
+        } else {
+            // ── Subpágina de la categoría ───────────────────────────────
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = state::scanLibrary, enabled = connected && scanState !is DesktopAppState.ScanState.Running) {
-                    if (scanState is DesktopAppState.ScanState.Running) {
-                        CircularProgressIndicator(Modifier.size(14.dp))
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    Text(tr("settings.scan.scan_now"))
-                }
-                Spacer(Modifier.width(12.dp))
-                when (val s = scanState) {
-                    is DesktopAppState.ScanState.Running -> Text(
-                        s.status,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    is DesktopAppState.ScanState.Done -> Text(
-                        s.summary,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary,
-                    )
-                    DesktopAppState.ScanState.Idle -> Unit
-                }
-            }
-        }
-
-        // ── Descargas simultáneas ──
-        val maxDowns by state.maxConcurrentDownloads.collectAsState()
-        SettingsSection(icon = AppIcons.Download, title = tr("settings.downloads.title")) {
-            Text(
-                tr("settings.downloads.parallel", maxDowns),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Slider(
-                value = maxDowns.toFloat(),
-                onValueChange = { state.setMaxConcurrentDownloads(it.toInt()) },
-                valueRange = 1f..5f,
-                steps = 3,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
-        // ── ES-DE ──
-        SettingsSection(icon = AppIcons.Image, title = tr("settings.esde.title")) {
-            var esdeDir by remember { mutableStateOf(state.config.esdeDataDir) }
-            OutlinedTextField(
-                esdeDir,
-                { esdeDir = it },
-                label = { Text(tr("common.esde_data_folder")) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(8.dp))
-            Row {
-                OutlinedButton(onClick = {
-                    pickDirectory(tr("common.esde_data_folder"), esdeDir)?.let { esdeDir = it }
-                }) {
-                    Icon(AppIcons.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(tr("common.select_folder"))
-                }
-                Spacer(Modifier.width(12.dp))
-                val esdeRunning by state.esdeRunning.collectAsState()
-                Button(
-                    onClick = {
-                        state.config.esdeDataDir = esdeDir
-                        state.exportEsde()
-                    },
-                    enabled = !esdeRunning,
+                OutlinedButton(
+                    onClick = { page = null },
+                    shape = RoundedCornerShape(12.dp),
                 ) {
-                    if (esdeRunning) {
-                        CircularProgressIndicator(Modifier.size(14.dp))
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    Text(tr("settings.esde.export"))
+                    Icon(AppIcons.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(tr("config.hub.back"))
                 }
+                Spacer(Modifier.width(12.dp))
+                Text(tr(currentCategory.titleKey), style = MaterialTheme.typography.headlineSmall)
             }
-            val esdeStatus by state.esdeStatus.collectAsState()
-            esdeStatus?.let {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Text(
-                tr("settings.esde.hint"),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
 
-        // ── Saves y conflictos ──
-        SettingsSection(icon = AppIcons.Sync, title = tr("settings.saves.title")) {
-            Text(
-                tr("settings.saves.conflict_policy_prompt"),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(8.dp))
-            val policy by state.conflictPolicy.collectAsState()
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                es.davidrg.atril.core.sync.ConflictPolicy.entries.forEach { p ->
-                    FilterChip(
-                        selected = policy == p,
-                        onClick = { state.setConflictPolicy(p) },
-                        label = { Text(p.displayName) },
-                    )
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            var backupsKept by remember { mutableStateOf(DesktopConfig.backupsKept) }
-            Text(
-                tr("settings.saves.backups_kept_prompt"),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(3, 5, 10, 20).forEach { n ->
-                    FilterChip(
-                        selected = backupsKept == n,
-                        onClick = {
-                            state.setBackupsKept(n)
-                            backupsKept = DesktopConfig.backupsKept
-                        },
-                        label = { Text(n.toString()) },
-                    )
-                }
-            }
-            Text(
-                tr("settings.saves.backup_hint"),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        // ── Sistema ──
-        SettingsSection(icon = AppIcons.Gamepad, title = tr("settings.system.title")) {
-            var closeToTray by remember { mutableStateOf(DesktopConfig.closeToTray) }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(tr("settings.system.close_to_tray"), style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        tr("settings.system.close_to_tray_hint"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(checked = closeToTray, onCheckedChange = {
-                    closeToTray = it
-                    DesktopConfig.closeToTray = it
-                })
-            }
-        }
-
-        // ── Actualizaciones ──
-        SettingsSection(icon = AppIcons.Refresh, title = tr("settings.updates.title")) {
-            val updState by state.updateState.collectAsState()
-            val upd = updState
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = state::checkUpdate, enabled = !upd.checking && !upd.downloading) {
-                    if (upd.checking) {
-                        CircularProgressIndicator(Modifier.size(14.dp))
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    Text(tr("settings.updates.check"))
-                }
-                if (upd.info?.available == true && upd.info.downloadUrl != null && !upd.installed) {
-                    Spacer(Modifier.width(10.dp))
-                    Button(onClick = state::installUpdate, enabled = !upd.downloading) {
-                        if (upd.downloading) {
-                            CircularProgressIndicator(Modifier.size(14.dp))
-                            Spacer(Modifier.width(6.dp))
+            when (currentCategory) {
+                ConfigCategory.CONNECTION -> {
+                    SettingsSection(icon = AppIcons.Storage, title = tr("settings.server.title")) {
+                        OutlinedTextField(
+                            serverUrl.value,
+                            { serverUrl.value = it },
+                            label = { Text(tr("settings.server.url")) },
+                            placeholder = { Text(tr("settings.server.url_placeholder")) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Button(
+                                onClick = { showQrDialog = true; state.startQrLogin(serverUrl.value) },
+                                enabled = serverUrl.value.isNotBlank(),
+                                shape = RoundedCornerShape(14.dp),
+                            ) { Text(tr("romm.connect_qr")) }
+                            Spacer(Modifier.width(12.dp))
+                            if (connected) {
+                                Icon(
+                                    AppIcons.CheckCircle,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(tr("settings.server.connected"), color = MaterialTheme.colorScheme.secondary)
+                            }
                         }
                         Text(
-                            if (upd.downloading) {
-                                tr("common.downloading")
-                            } else {
-                                tr("settings.updates.download_install", upd.info.latestVersion)
-                            },
+                            tr("romm.qr.hint"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 6.dp),
                         )
-                    }
-                }
-                if (upd.restartAvailable) {
-                    Spacer(Modifier.width(10.dp))
-                    Button(onClick = state::restartApp) { Text(tr("settings.updates.restart_now")) }
-                }
-            }
-            if (upd.downloading && upd.totalBytes > 0) {
-                Spacer(Modifier.height(8.dp))
-                LinearProgressIndicator(
-                    progress = { (upd.downloadedBytes.toFloat() / upd.totalBytes).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(
-                    "${formatBytes(upd.downloadedBytes)} / ${formatBytes(upd.totalBytes)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (upd.info?.available == true && !upd.downloading) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    tr("settings.updates.available", upd.info.latestVersion, upd.info.currentVersion),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                // Changelog del release (cuerpo tal cual de GitHub)
-                if (upd.info.releaseNotes.isNotBlank()) {
-                    var showNotes by remember { mutableStateOf(false) }
-                    TextButton(onClick = { showNotes = !showNotes }) {
-                        Text(if (showNotes) tr("settings.updates.hide_notes") else tr("settings.updates.show_notes"))
-                    }
-                    if (showNotes) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
-                        ) {
+                        if (connected) {
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    state.config.romsRoot = romsRoot.value
+                                    state.disconnectRomM()
+                                    serverUrl.value = ""
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.error,
+                                ),
+                            ) { Text(tr("romm.disconnect")) }
                             Text(
-                                upd.info.releaseNotes,
+                                tr("romm.disconnect_hint"),
                                 style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier
-                                    .padding(12.dp)
-                                    .heightIn(max = 260.dp)
-                                    .verticalScroll(rememberScrollState()),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 6.dp),
                             )
                         }
                     }
                 }
-                Spacer(Modifier.height(4.dp))
-                TextButton(onClick = state::skipUpdateVersion) { Text(tr("settings.updates.skip_version")) }
-            }
-            if (upd.info?.available == true && upd.info.latestVersion == state.config.skippedVersion) {
-                TextButton(onClick = state::recheckSkippedUpdate) { Text(tr("settings.updates.recheck")) }
-            }
-            upd.message?.let {
-                Spacer(Modifier.height(6.dp))
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
 
-        // ── Acerca de ──
-        SettingsSection(icon = AppIcons.Gamepad, title = tr("settings.about.title")) {
-            Text(
-                tr("settings.about.version", DesktopConfig.appVersion),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                tr("settings.about.shortcuts"),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+                ConfigCategory.LIBRARY -> {
+                    SettingsSection(icon = AppIcons.Folder, title = tr("settings.roms.title")) {
+                        OutlinedTextField(
+                            romsRoot.value,
+                            { romsRoot.value = it },
+                            label = { Text(tr("common.roms_root_folder")) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row {
+                            OutlinedButton(onClick = {
+                                pickDirectory(tr("common.roms_root_folder"), romsRoot.value)?.let { romsRoot.value = it }
+                            }) {
+                                Icon(AppIcons.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(tr("common.select_folder"))
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Button(onClick = { state.config.romsRoot = romsRoot.value }) { Text(tr("common.save")) }
+                        }
+                        Text(
+                            tr("settings.roms.hint"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    SettingsSection(icon = AppIcons.Search, title = tr("common.scan_library")) {
+                        Text(
+                            tr("settings.scan.description"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Button(
+                                onClick = state::scanLibrary,
+                                enabled = connected && scanState !is DesktopAppState.ScanState.Running,
+                                shape = RoundedCornerShape(14.dp),
+                            ) {
+                                if (scanState is DesktopAppState.ScanState.Running) {
+                                    CircularProgressIndicator(Modifier.size(14.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                }
+                                Text(tr("settings.scan.scan_now"))
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            when (val s = scanState) {
+                                is DesktopAppState.ScanState.Running -> Text(
+                                    s.status,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                is DesktopAppState.ScanState.Done -> Text(
+                                    s.summary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.secondary,
+                                )
+                                DesktopAppState.ScanState.Idle -> Unit
+                            }
+                        }
+                    }
+                }
+
+                ConfigCategory.DOWNLOADS -> {
+                    SettingsSection(icon = AppIcons.Download, title = tr("settings.downloads.title")) {
+                        Text(
+                            tr("settings.downloads.parallel", maxDowns),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Slider(
+                            value = maxDowns.toFloat(),
+                            onValueChange = { state.setMaxConcurrentDownloads(it.toInt()) },
+                            valueRange = 1f..5f,
+                            steps = 3,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+
+                ConfigCategory.SAVE_SYNC -> {
+                    SettingsSection(icon = AppIcons.Sync, title = tr("settings.saves.title")) {
+                        Text(
+                            tr("settings.saves.conflict_policy_prompt"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            es.davidrg.atril.core.sync.ConflictPolicy.entries.forEach { p ->
+                                FilterChip(
+                                    selected = policy == p,
+                                    onClick = { state.setConflictPolicy(p) },
+                                    label = { Text(p.displayName) },
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            tr("settings.saves.backups_kept_prompt"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(3, 5, 10, 20).forEach { n ->
+                                FilterChip(
+                                    selected = backupsKept == n,
+                                    onClick = {
+                                        state.setBackupsKept(n)
+                                        backupsKept = DesktopConfig.backupsKept
+                                    },
+                                    label = { Text(n.toString()) },
+                                )
+                            }
+                        }
+                        Text(
+                            tr("settings.saves.backup_hint"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                ConfigCategory.ESDE -> {
+                    SettingsSection(icon = AppIcons.Image, title = tr("settings.esde.title")) {
+                        OutlinedTextField(
+                            esdeDir,
+                            { esdeDir = it },
+                            label = { Text(tr("common.esde_data_folder")) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row {
+                            OutlinedButton(onClick = {
+                                pickDirectory(tr("common.esde_data_folder"), esdeDir)?.let { esdeDir = it }
+                            }) {
+                                Icon(AppIcons.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(tr("common.select_folder"))
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Button(
+                                onClick = {
+                                    state.config.esdeDataDir = esdeDir
+                                    state.exportEsde()
+                                },
+                                enabled = !esdeRunning,
+                                shape = RoundedCornerShape(14.dp),
+                            ) {
+                                if (esdeRunning) {
+                                    CircularProgressIndicator(Modifier.size(14.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                }
+                                Text(tr("settings.esde.export"))
+                            }
+                        }
+                        esdeStatus?.let {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            tr("settings.esde.hint"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                ConfigCategory.LANGUAGE -> {
+                    SettingsSection(icon = AppIcons.Language, title = tr("config.language.title")) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(
+                                "" to tr("config.language.system"),
+                                "en" to tr("config.language.en"),
+                                "es" to tr("config.language.es"),
+                            ).forEach { (tag, label) ->
+                                FilterChip(
+                                    selected = langTag == tag,
+                                    onClick = { state.setLanguage(tag) },
+                                    label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            tr("config.language.hint"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                ConfigCategory.UPDATES -> {
+                    SettingsSection(icon = AppIcons.Refresh, title = tr("settings.updates.title")) {
+                        val upd = updState
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedButton(onClick = state::checkUpdate, enabled = !upd.checking && !upd.downloading) {
+                                if (upd.checking) {
+                                    CircularProgressIndicator(Modifier.size(14.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                }
+                                Text(tr("settings.updates.check"))
+                            }
+                            if (upd.info?.available == true && upd.info.downloadUrl != null && !upd.installed) {
+                                Spacer(Modifier.width(10.dp))
+                                Button(onClick = state::installUpdate, enabled = !upd.downloading) {
+                                    if (upd.downloading) {
+                                        CircularProgressIndicator(Modifier.size(14.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                    }
+                                    Text(
+                                        if (upd.downloading) {
+                                            tr("common.downloading")
+                                        } else {
+                                            tr("settings.updates.download_install", upd.info.latestVersion)
+                                        },
+                                    )
+                                }
+                            }
+                            if (upd.restartAvailable) {
+                                Spacer(Modifier.width(10.dp))
+                                Button(onClick = state::restartApp) { Text(tr("settings.updates.restart_now")) }
+                            }
+                        }
+                        if (upd.downloading && upd.totalBytes > 0) {
+                            Spacer(Modifier.height(8.dp))
+                            LinearProgressIndicator(
+                                progress = { (upd.downloadedBytes.toFloat() / upd.totalBytes).coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text(
+                                "${formatBytes(upd.downloadedBytes)} / ${formatBytes(upd.totalBytes)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (upd.info?.available == true && !upd.downloading) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                tr("settings.updates.available", upd.info.latestVersion, upd.info.currentVersion),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            if (upd.info.releaseNotes.isNotBlank()) {
+                                var showNotes by remember { mutableStateOf(false) }
+                                TextButton(onClick = { showNotes = !showNotes }) {
+                                    Text(if (showNotes) tr("settings.updates.hide_notes") else tr("settings.updates.show_notes"))
+                                }
+                                if (showNotes) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        shape = RoundedCornerShape(10.dp),
+                                    ) {
+                                        Text(
+                                            upd.info.releaseNotes,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier
+                                                .padding(12.dp)
+                                                .heightIn(max = 260.dp)
+                                                .verticalScroll(rememberScrollState()),
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            TextButton(onClick = state::skipUpdateVersion) { Text(tr("settings.updates.skip_version")) }
+                        }
+                        if (upd.info?.available == true && upd.info.latestVersion == state.config.skippedVersion) {
+                            TextButton(onClick = state::recheckSkippedUpdate) { Text(tr("settings.updates.recheck")) }
+                        }
+                        upd.message?.let {
+                            Spacer(Modifier.height(6.dp))
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+
+                ConfigCategory.SYSTEM -> {
+                    SettingsSection(icon = AppIcons.Settings, title = tr("settings.system.title")) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(tr("settings.system.close_to_tray"), style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    tr("settings.system.close_to_tray_hint"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(checked = closeToTray, onCheckedChange = {
+                                closeToTray = it
+                                DesktopConfig.closeToTray = it
+                            })
+                        }
+                    }
+                }
+
+                ConfigCategory.ABOUT -> {
+                    SettingsSection(icon = AppIcons.Gamepad, title = tr("settings.about.title")) {
+                        Text(
+                            tr("settings.about.version", DesktopConfig.appVersion),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(
+                            tr("settings.about.shortcuts"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -1729,7 +1833,6 @@ fun SettingsScreen(state: DesktopAppState) {
             onRetry = { state.startQrLogin(serverUrl.value) },
             onClose = { state.cancelQrLogin(); showQrDialog = false },
         )
-        // Conectado: cerrar solo tras mostrar el éxito un instante.
         LaunchedEffect(qrState) {
             if (qrState is es.davidrg.atril.core.auth.QrLoginState.Success) {
                 delay(1200)

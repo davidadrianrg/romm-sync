@@ -45,7 +45,9 @@ fun CoverImage(
     aspectRatio: Float = 2f / 3f,
     contentScale: ContentScale = ContentScale.Crop,
 ) {
-    val url = resolveMediaUrl(coverUrl, pathCover, serverUrl)
+    // Las rutas de RomM pueden contener espacios («007 - Nightfire»): se
+    // codifican para que la descarga de la portada no falle.
+    val url = resolveMediaUrl(coverUrl, pathCover, serverUrl)?.replace(" ", "%20")
     if (url != null) {
         val bitmap = produceCover(url)
         if (bitmap != null) {
