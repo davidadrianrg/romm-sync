@@ -116,7 +116,6 @@ fun ConfigScreen() {
     var showRomsPicker by remember { mutableStateOf(false) }
     var showSecondaryRomsPicker by remember { mutableStateOf(false) }
     var showEsdePicker by remember { mutableStateOf(false) }
-    var showRetroHraiPicker by remember { mutableStateOf(false) }
 
     LaunchedEffect(settings.serverUrl) {
         if (serverUrl.isEmpty() && settings.serverUrl.isNotEmpty()) serverUrl = settings.serverUrl
@@ -125,11 +124,6 @@ fun ConfigScreen() {
     // Cargar ruta de datos de ES-DE
     val esdeDataDir by container.settingsRepository.esdeDataDir.collectAsState(
         initial = es.davidrg.atril.data.local.SettingsDataStore.DEFAULT_ESDE_DATA_DIR,
-    )
-
-    // Cargar ruta de media de RetroHRAI
-    val retroHraiMediaPath by container.settingsRepository.retroHraiMediaPath.collectAsState(
-        initial = es.davidrg.atril.data.local.SettingsDataStore.DEFAULT_RETROHRAI_MEDIA_PATH,
     )
 
     Scaffold(
@@ -430,7 +424,7 @@ fun ConfigScreen() {
             ) {
                 // Toggle maestro: oculta la función de exportación a ES-DE
                 var esdeEnabledLocal by remember { mutableStateOf<Boolean?>(null) }
-                val esdeEnabled by container.settingsRepository.esdeExportEnabled.collectAsState(initial = true)
+                val esdeEnabled by container.settingsRepository.esdeExportEnabled.collectAsState(initial = false)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -485,68 +479,6 @@ fun ConfigScreen() {
                 }
             }
 
-            // ── RetroHRAI Media ──────────────────────────────────────────
-            SettingsSection(
-                icon = Icons.Outlined.Folder,
-                title = tr("android.config.retrohrai_section"),
-            ) {
-                // Toggle maestro: oculta la exportación a RetroHRAI
-                var retroHraiEnabledLocal by remember { mutableStateOf<Boolean?>(null) }
-                val retroHraiEnabled by container.settingsRepository.retroHraiExportEnabled.collectAsState(initial = true)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(tr("android.config.use_retrohrai"), style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            tr("android.config.use_retrohrai_hint"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Switch(
-                        checked = retroHraiEnabledLocal ?: retroHraiEnabled,
-                        onCheckedChange = { enabled ->
-                            retroHraiEnabledLocal = enabled
-                            viewModel.setRetroHraiExportEnabled(enabled)
-                        },
-                    )
-                }
-                if (retroHraiEnabledLocal ?: retroHraiEnabled) {
-                OutlinedTextField(
-                    value = retroHraiMediaPath,
-                    onValueChange = { viewModel.setRetroHraiMediaPath(it) },
-                    label = { Text(tr("android.config.retrohrai_media_path_label")) },
-                    placeholder = { Text("/storage/emulated/0/RetroHrai/media") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                FilledTonalButton(
-                    onClick = { showRetroHraiPicker = true },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(
-                        Icons.Filled.Folder,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.size(6.dp))
-                    Text(tr("common.select_folder"))
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    tr("android.config.retrohrai_media_hint"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                }
-            }
-
             // ── Descargas ───────────────────────────────────────────────
             SettingsSection(
                 icon = Icons.Outlined.DownloadForOffline,
@@ -593,7 +525,7 @@ fun ConfigScreen() {
             // Guardamos el estado local del toggle para que la UI no parpadee
             // con el valor inicial por defecto mientras carga DataStore.
             var saveSyncEnabledLocal by remember { mutableStateOf<Boolean?>(null) }
-            val saveSyncEnabled by container.settingsRepository.saveSyncEnabled.collectAsState(initial = true)
+            val saveSyncEnabled by container.settingsRepository.saveSyncEnabled.collectAsState(initial = false)
             SettingsSection(
                 icon = Icons.Outlined.Sync,
                 title = tr("common.save_sync"),
@@ -996,18 +928,6 @@ fun ConfigScreen() {
             onSelect = { path ->
                 viewModel.setSecondaryRomsPath(path)
                 showSecondaryRomsPicker = false
-            },
-        )
-    }
-    if (showRetroHraiPicker) {
-        FolderPickerDialog(
-            initialPath = retroHraiMediaPath.ifBlank {
-                es.davidrg.atril.data.local.SettingsDataStore.DEFAULT_RETROHRAI_MEDIA_PATH
-            },
-            onDismiss = { showRetroHraiPicker = false },
-            onSelect = { path ->
-                viewModel.setRetroHraiMediaPath(path)
-                showRetroHraiPicker = false
             },
         )
     }

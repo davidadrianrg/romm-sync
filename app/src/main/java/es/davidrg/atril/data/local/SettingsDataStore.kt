@@ -62,12 +62,10 @@ class SettingsDataStore(private val context: Context) {
         /** Id estable de esta instalación ante el device auth (login QR). */
         val CLIENT_DEVICE_ID = stringPreferencesKey("client_device_id")
         val ESDE_DATA_DIR = stringPreferencesKey("esde_data_dir")
-        val RETROHRAI_MEDIA_PATH = stringPreferencesKey("retrohrai_media_path")
         val LANGUAGE = stringPreferencesKey("language")
 
-        // Toggles de funciones opcionales (opt-out: ausencia = activado)
+        // Funciones opcionales (opt-in: ausencia = desactivado)
         val ESDE_EXPORT_ENABLED = booleanPreferencesKey("esde_export_enabled")
-        val RETROHRAI_EXPORT_ENABLED = booleanPreferencesKey("retrohrai_export_enabled")
 
         /**
          * Legacy DataStore key where the API key used to live (plaintext).
@@ -85,7 +83,6 @@ class SettingsDataStore(private val context: Context) {
         const val DEFAULT_MAX_DOWNLOADS = 2
         const val DEFAULT_RETROARCH_PATH = "/storage/emulated/0/RetroArch"
         const val DEFAULT_ESDE_DATA_DIR = "/storage/emulated/0/ES-DE"
-        const val DEFAULT_RETROHRAI_MEDIA_PATH = "/storage/emulated/0/RetroHrai/media"
     }
 
     /**
@@ -155,10 +152,9 @@ class SettingsDataStore(private val context: Context) {
     val syncDeviceId: Flow<Int?> = context.dataStore.data.map { it[DEVICE_ID] }
     val syncDeviceIdString: Flow<String?> = context.dataStore.data.map { it[DEVICE_ID_STRING] }
     val saveSyncEnabled: Flow<Boolean> = context.dataStore.data.map {
-        // Ausencia de valor = activado (opt-out): nadie ha escrito esta clave
-        // antes de que existiera el toggle, así que el comportamiento por
-        // defecto conserva la función visible.
-        (it[SAVE_SYNC_ENABLED] ?: "true") == "true"
+        // Ausencia de valor = desactivado (opt-in): la sincronización de
+        // partidas solo se activa cuando el usuario lo decide en Ajustes.
+        parseSaveSyncEnabled(it[SAVE_SYNC_ENABLED])
     }
     val saveSyncIntervalMinutes: Flow<Int> = context.dataStore.data.map {
         it[SAVE_SYNC_INTERVAL_MINUTES] ?: 0
@@ -182,14 +178,8 @@ class SettingsDataStore(private val context: Context) {
     val esdeDataDir: Flow<String> = context.dataStore.data.map {
         it[ESDE_DATA_DIR] ?: DEFAULT_ESDE_DATA_DIR
     }
-    val retroHraiMediaPath: Flow<String> = context.dataStore.data.map {
-        it[RETROHRAI_MEDIA_PATH] ?: DEFAULT_RETROHRAI_MEDIA_PATH
-    }
     val esdeExportEnabled: Flow<Boolean> = context.dataStore.data.map {
-        it[ESDE_EXPORT_ENABLED] ?: true
-    }
-    val retroHraiExportEnabled: Flow<Boolean> = context.dataStore.data.map {
-        it[RETROHRAI_EXPORT_ENABLED] ?: true
+        parseEsdeExportEnabled(it[ESDE_EXPORT_ENABLED])
     }
 
     /** Combined settings snapshot */
@@ -379,14 +369,6 @@ class SettingsDataStore(private val context: Context) {
         context.dataStore.edit { it[ESDE_EXPORT_ENABLED] = enabled }
     }
 
-    suspend fun setRetroHraiExportEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[RETROHRAI_EXPORT_ENABLED] = enabled }
-    }
-
-    suspend fun setRetroHraiMediaPath(path: String) {
-        context.dataStore.edit { it[RETROHRAI_MEDIA_PATH] = path.trimEnd('/') }
-    }
-
     // ── Blocking readers (for WorkManager / non-coroutine callers) ────
 
     /**
@@ -477,8 +459,8 @@ class SettingsDataStore(private val context: Context) {
     /** Lectura síncrona del toggle de sync de saves (para Workers y Application). */
     fun getSaveSyncEnabledBlocking(): Boolean {
         return runCatching {
-            runBlocking { (context.dataStore.data.first()[SAVE_SYNC_ENABLED] ?: "true") == "true" }
-        }.getOrDefault(true)
+            runBlocking { parseSaveSyncEnabled(context.dataStore.data.first()[SAVE_SYNC_ENABLED]) }
+        }.getOrDefault(false)
     }
 
     fun getSyncDeviceIdBlocking(): Int? {
@@ -498,13 +480,15 @@ class SettingsDataStore(private val context: Context) {
             runBlocking { context.dataStore.data.first()[ESDE_DATA_DIR] ?: DEFAULT_ESDE_DATA_DIR }
         }.getOrDefault(DEFAULT_ESDE_DATA_DIR)
     }
-
-    fun getRetroHraiMediaPathBlocking(): String {
-        return runCatching {
-            runBlocking { context.dataStore.data.first()[RETROHRAI_MEDIA_PATH] ?: DEFAULT_RETROHRAI_MEDIA_PATH }
-        }.getOrDefault(DEFAULT_RETROHRAI_MEDIA_PATH)
-    }
 }
+
+/**
+ * Defaults de funciones opt-in compartidos por las rutas reactivas y
+ * bloqueantes de [SettingsDataStore]. Ausencia de clave = desactivado.
+ */
+internal fun parseSaveSyncEnabled(stored: String?): Boolean = (stored ?: "false") == "true"
+
+internal fun parseEsdeExportEnabled(stored: Boolean?): Boolean = stored ?: false
 
 data class ServerConfig(
     val serverUrl: String,

@@ -3,6 +3,11 @@
 Design document for the bidirectional synchronization of saves and states
 with the RomM server.
 
+> **Opt-in feature:** save sync is disabled by default on fresh installs
+> (`save_sync_enabled` absent = off). Nothing is scheduled at startup and the
+> Sync tab stays hidden until the user enables it in Settings. Previously
+> stored values are respected.
+
 ## Server protocol (Device Sync Protocol, RomM 4.9+)
 
 Reference: https://docs.romm.app/latest/developers/device-sync-protocol/

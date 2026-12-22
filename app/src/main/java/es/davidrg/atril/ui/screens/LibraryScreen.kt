@@ -163,7 +163,7 @@ fun LibraryScreen() {
     val platforms by container.romRepository.getVisiblePlatforms().collectAsState(initial = emptyList())
     // La sección de sync del detalle de juego solo aparece si la función está
     // activada en Configuración.
-    val saveSyncEnabled by container.settingsRepository.saveSyncEnabled.collectAsState(initial = true)
+    val saveSyncEnabled by container.settingsRepository.saveSyncEnabled.collectAsState(initial = false)
     val romsWithStatus by viewModel.romsWithStatus.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val selectedPlatformId by viewModel.selectedPlatformId.collectAsState()

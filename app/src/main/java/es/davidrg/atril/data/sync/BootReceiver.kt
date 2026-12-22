@@ -15,8 +15,10 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         val settings = SettingsDataStore(context)
-        if (settings.getSaveSyncWatchEnabledBlocking() &&
-            settings.getSaveSyncEnabledBlocking()
+        if (SyncStartupPolicy.shouldRestoreSaveWatch(
+                saveSyncEnabled = settings.getSaveSyncEnabledBlocking(),
+                watchEnabled = settings.getSaveSyncWatchEnabledBlocking(),
+            )
         ) {
             runCatching { SaveSyncWatchService.start(context) }
         }

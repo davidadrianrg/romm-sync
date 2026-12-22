@@ -22,8 +22,8 @@ Portátiles Android, Steam Deck y Linux de escritorio — una sola biblioteca, u
 **Atril** es un cliente gratuito y de código abierto para [RomM](https://github.com/rommapp/romm) que hace tres cosas como es debido:
 
 - **Descarga tus ROMs** directamente a la estructura de carpetas que esperan tus emuladores y frontends — con cola, reanudación, comprobación de hashes y modo solo Wi‑Fi.
-- **Mantiene tus partidas sincronizadas** entre el portátil, el PC y tu servidor RomM con el Device Sync Protocol de RomM — con resolución real de conflictos, copias de seguridad versionadas y restauración en un toque.
-- **Ordena tu frontend** exportando las `gamelist.xml` de ES-DE o la media de RetroHRAI desde esa misma biblioteca.
+- **Mantiene tus partidas sincronizadas** (opcional, desactivado por defecto) entre el portátil, el PC y tu servidor RomM con el Device Sync Protocol de RomM — con resolución real de conflictos, copias de seguridad versionadas y restauración en un toque.
+- **Ordena tu frontend** (opcional) exportando las `gamelist.xml` de ES-DE desde esa misma biblioteca.
 
 Funciona de forma nativa en **Android** (móvil o portátil) y en **Linux** (AppImage para x86_64 y aarch64 con el runtime Java incluido). Las dos apps comparten el mismo núcleo en Kotlin, así que biblioteca, descargas y sincronización se comportan igual en todas partes.
 
@@ -72,8 +72,7 @@ Funciona de forma nativa en **Android** (móvil o portátil) y en **Linux** (App
 
 ### Frontends y metadatos
 
-- **ES-DE**: genera los `gamelist.xml` con merge no destructivo, así tus ediciones manuales sobreviven.
-- **RetroHRAI**: copia carátulas, fanart, logos y capturas a la estructura de media esperada.
+- **ES-DE** (opcional, desactivado por defecto): genera los `gamelist.xml` con merge no destructivo, así tus ediciones manuales sobreviven. Activa **Usar ES-DE** en Ajustes para mostrar su carpeta de datos y habilitar la exportación de gamelists y media descargada.
 - Los nombres de plataforma, las carpetas y las extensiones siguen las convenciones de ES-DE y de los emuladores, para que las descargas caigan donde tu frontend ya mira.
 
 ### App de escritorio

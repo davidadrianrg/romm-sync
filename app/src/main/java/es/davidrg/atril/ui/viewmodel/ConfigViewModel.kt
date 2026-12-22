@@ -289,18 +289,9 @@ class ConfigViewModel(
         viewModelScope.launch { settingsRepository.setEsdeDataDir(path) }
     }
 
-    fun setRetroHraiMediaPath(path: String) {
-        viewModelScope.launch { settingsRepository.setRetroHraiMediaPath(path) }
-    }
-
     /** Muestra/oculta la exportación de metadatos a ES-DE. */
     fun setEsdeExportEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setEsdeExportEnabled(enabled) }
-    }
-
-    /** Muestra/oculta la exportación de metadatos a RetroHRAI. */
-    fun setRetroHraiExportEnabled(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setRetroHraiExportEnabled(enabled) }
     }
 }
 

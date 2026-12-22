@@ -8,6 +8,7 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import coil.request.CachePolicy
 import es.davidrg.atril.data.AppContainer
+import es.davidrg.atril.data.sync.SyncStartupPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,7 +46,9 @@ class AtrilApplication : Application(), Configuration.Provider, ImageLoaderFacto
                 container.settingsDataStore.saveSyncIntervalMinutes,
             ) { enabled, minutes -> enabled to minutes }
                 .collectLatest { (enabled, minutes) ->
-                    if (!enabled || minutes !in 1..14) return@collectLatest
+                    if (!SyncStartupPolicy.shouldScheduleForegroundFastSync(enabled, minutes)) {
+                        return@collectLatest
+                    }
                     while (true) {
                         delay(minutes * 60_000L)
                         container.saveSyncManager.triggerSync()
@@ -61,23 +64,25 @@ class AtrilApplication : Application(), Configuration.Provider, ImageLoaderFacto
      * KEEP garantiza que siempre exista.
      */
     private fun restorePeriodicSync() {
-        // Si el usuario desactivó el sync de saves, no re-registramos el
-        // trabajo periódico en el arranque (y limpiamos el que pudiera quedar
-        // de una versión anterior).
-        if (!container.settingsDataStore.getSaveSyncEnabledBlocking()) {
+        // Si el usuario desactivó el sync de saves (o nunca lo activó: por
+        // defecto está desactivado), no re-registramos el trabajo periódico
+        // en el arranque y limpiamos el que pudiera quedar de una versión
+        // anterior.
+        val enabled = container.settingsDataStore.getSaveSyncEnabledBlocking()
+        val interval = container.settingsDataStore.getSyncIntervalMinutesBlocking()
+        if (!SyncStartupPolicy.shouldRestorePeriodicSync(enabled, interval)) {
             container.saveSyncManager.cancelAllSyncWork()
             return
         }
-        val interval = container.settingsDataStore.getSyncIntervalMinutesBlocking()
-        if (interval > 0) {
-            container.saveSyncManager.schedulePeriodicSync(interval)
-        }
+        container.saveSyncManager.schedulePeriodicSync(interval)
     }
 
     /** Reanuda la vigilancia de saves si el usuario la tenía activada. */
     private fun restoreSaveWatch() {
-        if (container.settingsDataStore.getSaveSyncWatchEnabledBlocking() &&
-            container.settingsDataStore.getSaveSyncEnabledBlocking()
+        if (SyncStartupPolicy.shouldRestoreSaveWatch(
+                saveSyncEnabled = container.settingsDataStore.getSaveSyncEnabledBlocking(),
+                watchEnabled = container.settingsDataStore.getSaveSyncWatchEnabledBlocking(),
+            )
         ) {
             container.saveSyncManager.startWatchService()
         }

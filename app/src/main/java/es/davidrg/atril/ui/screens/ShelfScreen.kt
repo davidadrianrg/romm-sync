@@ -97,7 +97,7 @@ fun ShelfScreen() {
         initial = ServerConfig("", "", "", 2)
     )
     val saveSyncEnabled by container.settingsRepository.saveSyncEnabled
-        .collectAsState(initial = true)
+        .collectAsState(initial = false)
 
     var selectedRomId by remember { mutableStateOf<Int?>(null) }
     var pendingDelete by remember { mutableStateOf<ShelfItem?>(null) }

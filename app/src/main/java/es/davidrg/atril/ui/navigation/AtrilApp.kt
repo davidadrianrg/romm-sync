@@ -64,8 +64,8 @@ fun AtrilApp() {
     val windowInfo = rememberWindowInfo()
 
     // La pestaña Sync solo existe si la función de sincronizar saves está
-    // activada en Configuración (por defecto sí).
-    val saveSyncEnabled by container.settingsRepository.saveSyncEnabled.collectAsState(initial = true)
+    // activada en Configuración (por defecto no).
+    val saveSyncEnabled by container.settingsRepository.saveSyncEnabled.collectAsState(initial = false)
     val navItems = visibleNavItems(saveSyncEnabled)
 
     // Si el usuario desactiva el sync mientras está en esa pestaña, lo

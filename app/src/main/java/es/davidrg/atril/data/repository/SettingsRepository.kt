@@ -44,9 +44,7 @@ class SettingsRepository(private val dataStore: SettingsDataStore) {
     val lastSyncConflictsJson: Flow<String> = dataStore.lastSyncConflictsJson
     val lastSyncFailedJson: Flow<String> = dataStore.lastSyncFailedJson
     val esdeDataDir: Flow<String> = dataStore.esdeDataDir
-    val retroHraiMediaPath: Flow<String> = dataStore.retroHraiMediaPath
     val esdeExportEnabled: Flow<Boolean> = dataStore.esdeExportEnabled
-    val retroHraiExportEnabled: Flow<Boolean> = dataStore.retroHraiExportEnabled
 
     suspend fun setLastSync(timestamp: Long, summary: String) =
         dataStore.setLastSync(timestamp, summary)
@@ -57,8 +55,5 @@ class SettingsRepository(private val dataStore: SettingsDataStore) {
     suspend fun setSaveSyncIntervalMinutes(minutes: Int) =
         dataStore.setSaveSyncIntervalMinutes(minutes)
     suspend fun setEsdeDataDir(path: String) = dataStore.setEsdeDataDir(path)
-    suspend fun setRetroHraiMediaPath(path: String) = dataStore.setRetroHraiMediaPath(path)
     suspend fun setEsdeExportEnabled(enabled: Boolean) = dataStore.setEsdeExportEnabled(enabled)
-    suspend fun setRetroHraiExportEnabled(enabled: Boolean) =
-        dataStore.setRetroHraiExportEnabled(enabled)
 }

@@ -22,8 +22,8 @@ Android handhelds, Steam Deck and desktop Linux — one library, one set of save
 **Atril** is a free, open-source client for [RomM](https://github.com/rommapp/romm) that does three jobs properly:
 
 - **Download your ROMs** straight into the folder structure your emulators and frontends expect — with a queue, resume, hash checks and Wi‑Fi-only mode.
-- **Keep your saves in sync** between your handheld, your PC and your RomM server using RomM's Device Sync Protocol — with real conflict handling, versioned backups and one-tap restore.
-- **Tidy up your frontend** by exporting ES-DE gamelists or RetroHRAI media from the same library.
+- **Keep your saves in sync** (opt-in, off by default) between your handheld, your PC and your RomM server using RomM's Device Sync Protocol — with real conflict handling, versioned backups and one-tap restore.
+- **Tidy up your frontend** (optional) by exporting ES-DE gamelists and media from the same library.
 
 It runs natively on **Android** (phone or handheld) and on **Linux** (x86_64 and aarch64 AppImage with the Java runtime bundled). Both apps share the same Kotlin core, so library, downloads and save sync behave identically everywhere.
 
@@ -72,8 +72,7 @@ It runs natively on **Android** (phone or handheld) and on **Linux** (x86_64 and
 
 ### Frontends & metadata
 
-- **ES-DE**: generates `gamelist.xml` files with a non-destructive merge, so your manual edits survive.
-- **RetroHRAI**: copies covers, fanart, logos and screenshots into the expected media tree.
+- **ES-DE** (optional, off by default): generates `gamelist.xml` files with a non-destructive merge, so your manual edits survive. Turn on **Use ES-DE** in Settings to reveal the data folder and enable the export of gamelists and downloaded media.
 - Platform names, folder layouts and extensions follow the conventions of ES-DE and the emulators, so downloads land where your frontend already looks.
 
 ### Desktop app
