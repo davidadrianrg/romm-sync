@@ -27,15 +27,15 @@ val ksProps: Map<String, String> = if (hasKeystore) {
 } else emptyMap()
 
 android {
-    namespace = "es.davidrg.rommsync"
+    namespace = "es.davidrg.atril"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "es.davidrg.rommsync"
+        applicationId = "es.davidrg.atril"
         minSdk = 26
         targetSdk = 35
-        versionCode = 85
-        versionName = "0.9.3"
+        versionCode = 86
+        versionName = "0.9.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

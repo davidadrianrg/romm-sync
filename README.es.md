@@ -1,14 +1,14 @@
 <div align="center">
 
-<img src="docs/screenshots/icon.png" width="116" alt="Icono de RomM Sync">
+<img src="docs/screenshots/icon.png" width="116" alt="Icono de Atril">
 
-# RomM Sync
+# Atril
 
 **Tu biblioteca de RomM y tus partidas guardadas, en todas las pantallas donde juegas.**
 
 Portátiles Android, Steam Deck y Linux de escritorio — una sola biblioteca, un solo juego de partidas, sin copiar nada a mano.
 
-[![Última versión](https://img.shields.io/github/v/release/davidadrianrg/romm-sync?style=flat-square&label=%C3%BAltima%20versi%C3%B3n)](https://github.com/davidadrianrg/romm-sync/releases/latest)
+[![Última versión](https://img.shields.io/github/v/release/davidadrianrg/atril?style=flat-square&label=%C3%BAltima%20versi%C3%B3n)](https://github.com/davidadrianrg/atril/releases/latest)
 ![Plataformas](https://img.shields.io/badge/plataformas-Android%208%2B%20%7C%20Linux%20x86__64%20%2B%20aarch64-2ea44f?style=flat-square)
 ![Kotlin](https://img.shields.io/badge/Kotlin%20multiplataforma-Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
 ![Licencia](https://img.shields.io/badge/licencia-MIT-blue?style=flat-square)
@@ -19,7 +19,7 @@ Portátiles Android, Steam Deck y Linux de escritorio — una sola biblioteca, u
 
 ---
 
-**RomM Sync** es un cliente gratuito y de código abierto para [RomM](https://github.com/rommapp/romm) que hace tres cosas como es debido:
+**Atril** es un cliente gratuito y de código abierto para [RomM](https://github.com/rommapp/romm) que hace tres cosas como es debido:
 
 - **Descarga tus ROMs** directamente a la estructura de carpetas que esperan tus emuladores y frontends — con cola, reanudación, comprobación de hashes y modo solo Wi‑Fi.
 - **Mantiene tus partidas sincronizadas** entre el portátil, el PC y tu servidor RomM con el Device Sync Protocol de RomM — con resolución real de conflictos, copias de seguridad versionadas y restauración en un toque.
@@ -28,7 +28,7 @@ Portátiles Android, Steam Deck y Linux de escritorio — una sola biblioteca, u
 Funciona de forma nativa en **Android** (móvil o portátil) y en **Linux** (AppImage para x86_64 y aarch64 con el runtime Java incluido). Las dos apps comparten el mismo núcleo en Kotlin, así que biblioteca, descargas y sincronización se comportan igual en todas partes.
 
 <p align="center">
-  <img src="docs/screenshots/desktop-platforms.png" alt="RomM Sync para Linux — panel de plataformas" width="860">
+  <img src="docs/screenshots/desktop-platforms.png" alt="Atril para Linux — panel de plataformas" width="860">
 </p>
 
 <p align="center">
@@ -111,18 +111,21 @@ Funciona de forma nativa en **Android** (móvil o portátil) y en **Linux** (App
 
 ### 1. Instalar
 
-| Plataforma | Descarga desde [Releases](https://github.com/davidadrianrg/romm-sync/releases/latest) | Notas |
+| Plataforma | Descarga desde [Releases](https://github.com/davidadrianrg/atril/releases/latest) | Notas |
 |---|---|---|
-| **Android** | `RomM-Sync-vX.Y.Z-android.apk` | Android 8.0 o superior. Permite «Instalar apps desconocidas» una vez si quieres actualizaciones desde la app. |
-| **Linux x86_64** | `RomM-Sync-vX.Y.Z-linux-x86_64.AppImage` | SteamOS, Steam Deck, la mayoría de PCs |
-| **Linux aarch64** | `RomM-Sync-vX.Y.Z-linux-aarch64.AppImage` | Raspberry Pi 5, handhelds ARM |
+| **Android** | `Atril-vX.Y.Z-android.apk` | Android 8.0 o superior. Permite «Instalar apps desconocidas» una vez si quieres actualizaciones desde la app. |
+| **Linux x86_64** | `Atril-vX.Y.Z-linux-x86_64.AppImage` | SteamOS, Steam Deck, la mayoría de PCs |
+| **Linux aarch64** | `Atril-vX.Y.Z-linux-aarch64.AppImage` | Raspberry Pi 5, handhelds ARM |
 
 ```bash
-chmod +x RomM-Sync-v*-linux-x86_64.AppImage
-./RomM-Sync-v*-linux-x86_64.AppImage
+chmod +x Atril-v*-linux-x86_64.AppImage
+./Atril-v*-linux-x86_64.AppImage
 ```
 
-El AppImage lleva el runtime Java dentro (~70 MB), así que no hay nada más que instalar. Si tu sistema no tiene FUSE, ejecútalo con `APPIMAGE_EXTRACT_AND_RUN=1 ./RomM-Sync-...AppImage`.
+El AppImage lleva el runtime Java dentro (~70 MB), así que no hay nada más que instalar. Si tu sistema no tiene FUSE, ejecútalo con `APPIMAGE_EXTRACT_AND_RUN=1 ./Atril-...AppImage`.
+
+
+> **¿Vienes de RomM Sync?** El identificador de paquete de Android cambió de `es.davidrg.rommsync` a `es.davidrg.atril`, así que Android trata Atril como una app nueva y no se instalará encima de la antigua RomM Sync. Desinstala RomM Sync, instala Atril y vuelve a conectar tu servidor (el acceso con QR lleva unos segundos). Los datos internos de la app antigua (ajustes, historial de descargas, metadatos de copias locales) empiezan de cero; tus ROMs y partidas en disco y en el servidor RomM no se tocan.
 
 ### 2. Conectar tu servidor
 
@@ -136,7 +139,7 @@ El AppImage lleva el runtime Java dentro (~70 MB), así que no hay nada más que
 <details>
 <summary><b>¿Por qué acceso con QR y no contraseña o token de API?</b></summary>
 
-RomM Sync usa el flujo de autorización de dispositivos de RomM: apruebas el dispositivo desde una sesión web de RomM ya iniciada. La app nunca ve tu contraseña y no hay que copiar ningún token a mano, así que sigue funcionando detrás de proxys OAuth/OIDC (Authentik, Authelia…), donde los clientes no-web suelen romperse con redirecciones y tokens CSRF. El token emitido queda ligado a un dispositivo y se puede revocar desde los dispositivos conectados de RomM.
+Atril usa el flujo de autorización de dispositivos de RomM: apruebas el dispositivo desde una sesión web de RomM ya iniciada. La app nunca ve tu contraseña y no hay que copiar ningún token a mano, así que sigue funcionando detrás de proxys OAuth/OIDC (Authentik, Authelia…), donde los clientes no-web suelen romperse con redirecciones y tokens CSRF. El token emitido queda ligado a un dispositivo y se puede revocar desde los dispositivos conectados de RomM.
 </details>
 
 <details>
@@ -154,8 +157,8 @@ RomM Sync usa el flujo de autorización de dispositivos de RomM: apruebas el dis
 ## Compilar desde el código
 
 ```bash
-git clone https://github.com/davidadrianrg/romm-sync.git
-cd romm-sync
+git clone https://github.com/davidadrianrg/atril.git
+cd atril
 ./gradlew :app:assembleDebug                              # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew :desktop:packageReleaseUberJarForCurrentOS     # desktop/build/compose/jars/
 ```
@@ -180,7 +183,7 @@ Lanza la batería de tests con:
 Monorepo con tres módulos Gradle; toda la lógica de negocio vive en `core` y la comparten Android y escritorio:
 
 ```
-core/src/main/kotlin/es/davidrg/rommsync/core/   # JVM puro — compartido Android + escritorio
+core/src/main/kotlin/es/davidrg/atril/core/   # JVM puro — compartido Android + escritorio
 ├── auth/          # Autorización de dispositivos de RomM + codificación QR (ZXing)
 ├── remote/        # Retrofit + OkHttp: API de RomM, Device Sync Protocol, navegación de ROMs
 ├── sync/          # SyncEngine, políticas de conflicto, handlers por emulador, backups
@@ -190,13 +193,13 @@ core/src/main/kotlin/es/davidrg/rommsync/core/   # JVM puro — compartido Andro
 ├── i18n/          # Textos en inglés / español
 └── util/
 
-app/src/main/java/es/davidrg/rommsync/           # Android — Jetpack Compose (Material 3)
+app/src/main/java/es/davidrg/atril/           # Android — Jetpack Compose (Material 3)
 ├── data/          # Room, DataStore + preferencias cifradas, repositorios, workers
 ├── download/      # Orquestación de descargas con WorkManager
 ├── ui/            # Pantallas, diálogos, view models
 └── util/
 
-desktop/src/main/kotlin/es/davidrg/rommsync/desktop/   # Linux — Compose Desktop
+desktop/src/main/kotlin/es/davidrg/atril/desktop/   # Linux — Compose Desktop
 ├── DesktopUi.kt, GameDetail.kt, QrLoginDialog.kt      # UI
 ├── DesktopAppState.kt, DesktopSyncCoordinator.kt      # Estado + adaptador de sync
 ├── DownloadEngine.kt, DesktopLibrary.kt, DesktopConfig.kt
@@ -218,8 +221,8 @@ Cada push a `master` ejecuta dos workflows de GitHub Actions: uno compila el APK
 2. Asegúrate de que `./gradlew :core:test :desktop:test testDebugUnitTest` está en verde.
 3. Abre una PR a `master` — CI debe pasar.
 
-Errores, ideas y PRs son bienvenidos en [Issues](https://github.com/davidadrianrg/romm-sync/issues).
+Errores, ideas y PRs son bienvenidos en [Issues](https://github.com/davidadrianrg/atril/issues).
 
 ## Licencia
 
-MIT. RomM Sync es un cliente no oficial y no está afiliado al proyecto RomM.
+MIT. Atril es un cliente no oficial y no está afiliado al proyecto RomM.
