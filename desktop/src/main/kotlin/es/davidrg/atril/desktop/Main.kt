@@ -80,6 +80,15 @@ fun main() {
                             state.refreshCurrentView()
                             true
                         }
+                        e.keyCode == KeyEvent.VK_ESCAPE -> {
+                            // Esc cierra la ficha de detalle abierta y devuelve el foco a la lista.
+                            if (state.selectedGame.value != null) {
+                                state.closeGame()
+                                true
+                            } else {
+                                false
+                            }
+                        }
                         else -> false
                     }
                 } else {

@@ -45,6 +45,7 @@ import es.davidrg.atril.core.remote.dto.SaveDto
 import es.davidrg.atril.core.remote.dto.StateDto
 import es.davidrg.atril.core.upload.UploadParts
 import es.davidrg.atril.data.sync.ManualSaveDownloader
+import es.davidrg.atril.ui.focus.atrilFocusVisual
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.File
@@ -140,7 +141,13 @@ fun ServerAssetsSection(
                 if (loading || uploading) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 } else {
-                    IconButton(onClick = { reload() }) {
+                    IconButton(
+                        onClick = { reload() },
+                        modifier = Modifier.atrilFocusVisual(
+                            shape = androidx.compose.foundation.shape.CircleShape,
+                            scale = 1.10f,
+                        ),
+                    ) {
                         Icon(Icons.Filled.Refresh, contentDescription = tr("saves.server.refresh"))
                     }
                 }
@@ -181,6 +188,10 @@ fun ServerAssetsSection(
                                 }
                             },
                             enabled = downloadingId == null,
+                            modifier = Modifier.atrilFocusVisual(
+                                shape = androidx.compose.foundation.shape.CircleShape,
+                                scale = 1.10f,
+                            ),
                         ) {
                             Icon(
                                 Icons.Filled.Download,
@@ -202,6 +213,7 @@ fun ServerAssetsSection(
         FilledTonalButton(
             onClick = { picker.launch(arrayOf("*/*")) },
             enabled = !uploading && serverUrl.isNotBlank() && apiKey.isNotBlank(),
+            modifier = Modifier.atrilFocusVisual(shape = RoundedCornerShape(14.dp)),
             shape = RoundedCornerShape(14.dp),
         ) {
             Text(tr("saves.server.manual"))

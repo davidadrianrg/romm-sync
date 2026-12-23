@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.HorizontalDivider
@@ -49,6 +50,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import es.davidrg.atril.AtrilApplication
 import es.davidrg.atril.ui.components.rememberWindowInfo
+import es.davidrg.atril.ui.focus.atrilFocusVisual
+import es.davidrg.atril.ui.focus.gamepadNavigation
 import es.davidrg.atril.ui.screens.ConfigScreen
 import es.davidrg.atril.ui.screens.DownloadQueueScreen
 import es.davidrg.atril.ui.screens.LibraryScreen
@@ -87,10 +90,36 @@ fun AtrilApp() {
         }
     }
 
+    val navigateTabByOffset: (Int) -> Unit = { delta ->
+        val currentIndex = navItems.indexOfFirst { it.route == currentDestination?.route }
+            .let { if (it < 0) 0 else it }
+        val target = navItems[(currentIndex + delta + navItems.size) % navItems.size]
+        navigateTo(target.route, navController)
+    }
+
+    val appModifier = Modifier
+        .fillMaxSize()
+        .gamepadNavigation(
+            // B/Esc/Back: vuelve atrás (cierra hoja/diálogo o navega a la pestaña anterior).
+            onBack = null,
+            // LB / RB: pestaña anterior / siguiente.
+            onPreviousTab = { navigateTabByOffset(-1) },
+            onNextTab = { navigateTabByOffset(1) },
+            // Start: abre Ajustes o vuelve a la Estantería si ya estamos en Ajustes.
+            onMenu = {
+                val target = if (currentDestination?.route == Screen.Config.route) {
+                    Screen.Shelf.route
+                } else {
+                    Screen.Config.route
+                }
+                navigateTo(target, navController)
+            },
+        )
+
     // En horizontal (portátiles 16:9 / 4:3) un rail lateral libera la altura
     // que consumía la bottom bar: todo el alto de pantalla para el contenido.
     if (windowInfo.isLandscape && !needsOnboarding) {
-        Row(modifier = Modifier.fillMaxSize()) {
+        Row(modifier = appModifier) {
             AppNavRail(currentDestination, navItems) { route -> navigateTo(route, navController) }
             AppNavHost(
                 navController = navController,
@@ -102,7 +131,7 @@ fun AtrilApp() {
         }
     } else {
         Scaffold(
-            modifier = Modifier.fillMaxSize(),
+            modifier = appModifier,
             bottomBar = {
                 if (!needsOnboarding) {
                     AppBottomBar(currentDestination, navItems) { route -> navigateTo(route, navController) }
@@ -160,6 +189,11 @@ private fun AppNavRail(
             NavigationRailItem(
                 selected = selected,
                 onClick = { onNavigate(screen.route) },
+                modifier = Modifier.atrilFocusVisual(
+                    shape = RoundedCornerShape(14.dp),
+                    scale = 1.03f,
+                    tintAlpha = 0.10f,
+                ),
                 icon = {
                     Icon(
                         imageVector = if (selected) screen.selectedIcon else screen.icon,
@@ -199,6 +233,11 @@ private fun AppBottomBar(
                 NavigationBarItem(
                     selected = selected,
                     onClick = { onNavigate(screen.route) },
+                    modifier = Modifier.atrilFocusVisual(
+                        shape = RoundedCornerShape(14.dp),
+                        scale = 1.04f,
+                        tintAlpha = 0.10f,
+                    ),
                     icon = {
                         Icon(
                             imageVector = if (selected) screen.selectedIcon else screen.icon,

@@ -28,6 +28,9 @@ import androidx.compose.ui.unit.dp
 import es.davidrg.atril.core.i18n.tr
 import es.davidrg.atril.core.remote.NetworkModule
 import es.davidrg.atril.core.remote.RomMatcher
+import es.davidrg.atril.ui.focus.AtrilAlertDialog
+import es.davidrg.atril.ui.focus.atrilFocusVisual
+import androidx.compose.foundation.shape.RoundedCornerShape
 import es.davidrg.atril.core.remote.dto.SearchRomDto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -107,7 +110,7 @@ fun MatchRomDialog(
         }
     }
 
-    AlertDialog(
+    AtrilAlertDialog(
         onDismissRequest = { if (!applying) onDismiss() },
         title = { Text(tr("library.match.title")) },
         text = {
@@ -116,16 +119,28 @@ fun MatchRomDialog(
                     FilterChip(
                         selected = mode == 0,
                         onClick = { mode = 0 },
+                        modifier = Modifier.atrilFocusVisual(
+                            shape = RoundedCornerShape(50),
+                            scale = 1.05f,
+                        ),
                         label = { Text(tr("library.match.by_name"), style = MaterialTheme.typography.labelSmall) },
                     )
                     FilterChip(
                         selected = mode == 1,
                         onClick = { mode = 1 },
+                        modifier = Modifier.atrilFocusVisual(
+                            shape = RoundedCornerShape(50),
+                            scale = 1.05f,
+                        ),
                         label = { Text(tr("library.match.by_id"), style = MaterialTheme.typography.labelSmall) },
                     )
                     FilterChip(
                         selected = mode == 2,
                         onClick = { mode = 2 },
+                        modifier = Modifier.atrilFocusVisual(
+                            shape = RoundedCornerShape(50),
+                            scale = 1.05f,
+                        ),
                         label = { Text(tr("library.match.no_filter"), style = MaterialTheme.typography.labelSmall) },
                     )
                 }
@@ -170,6 +185,7 @@ fun MatchRomDialog(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .atrilFocusVisual(shape = RoundedCornerShape(10.dp), scale = 1.02f)
                                 .clickable(enabled = !applying) { apply(match) }
                                 .padding(vertical = 6.dp),
                         ) {
@@ -191,12 +207,20 @@ fun MatchRomDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { search() }, enabled = !searching && !applying && term.isNotBlank()) {
+            TextButton(
+                onClick = { search() },
+                enabled = !searching && !applying && term.isNotBlank(),
+                modifier = Modifier.atrilFocusVisual(shape = RoundedCornerShape(50), scale = 1.05f),
+            ) {
                 Text(tr("library.match.search"))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !applying) { Text(tr("common.close")) }
+            TextButton(
+                onClick = onDismiss,
+                enabled = !applying,
+                modifier = Modifier.atrilFocusVisual(shape = RoundedCornerShape(50), scale = 1.05f),
+            ) { Text(tr("common.close")) }
         },
     )
 }

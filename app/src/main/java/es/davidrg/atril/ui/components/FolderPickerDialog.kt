@@ -41,6 +41,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import es.davidrg.atril.core.i18n.tr
 import es.davidrg.atril.data.sync.SafTreeStore
+import es.davidrg.atril.ui.focus.AtrilAlertDialog
+import es.davidrg.atril.ui.focus.atrilFocusVisual
 import es.davidrg.atril.util.hasAllFilesAccess
 import java.io.File
 
@@ -128,7 +130,7 @@ fun FolderPickerDialog(
 
     val canGoUp = currentDir.path != NAV_ROOT && currentDir.parentFile != null
 
-    AlertDialog(
+    AtrilAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("common.select_folder")) },
         text = {
@@ -174,6 +176,10 @@ fun FolderPickerDialog(
                                         ),
                                     )
                                 },
+                                modifier = Modifier.atrilFocusVisual(
+                                    shape = RoundedCornerShape(50),
+                                    scale = 1.05f,
+                                ),
                             ) { Text(tr("android.folder.grant")) }
                         }
                     }
@@ -216,6 +222,10 @@ fun FolderPickerDialog(
                                             SafTreeStore.initialTreeUri(currentDir.path),
                                         )
                                     },
+                                    modifier = Modifier.atrilFocusVisual(
+                                        shape = RoundedCornerShape(50),
+                                        scale = 1.05f,
+                                    ),
                                 ) { Text(tr("android.folder.grant_access")) }
                             }
                         }
@@ -261,12 +271,24 @@ fun FolderPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSelect(currentDir.path) }) {
+            TextButton(
+                onClick = { onSelect(currentDir.path) },
+                modifier = Modifier.atrilFocusVisual(
+                    shape = RoundedCornerShape(50),
+                    scale = 1.05f,
+                ),
+            ) {
                 Text(tr("android.folder.use_this_folder"))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.atrilFocusVisual(
+                    shape = RoundedCornerShape(50),
+                    scale = 1.05f,
+                ),
+            ) {
                 Text(tr("common.cancel"))
             }
         },
@@ -282,6 +304,7 @@ private fun FolderRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .atrilFocusVisual(shape = RoundedCornerShape(10.dp), scale = 1.02f)
             .clickable(onClick = onClick)
             .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

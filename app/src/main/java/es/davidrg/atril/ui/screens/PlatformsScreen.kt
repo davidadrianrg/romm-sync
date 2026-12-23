@@ -55,6 +55,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,6 +66,10 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import es.davidrg.atril.AtrilApplication
 import es.davidrg.atril.core.i18n.tr
 import es.davidrg.atril.domain.model.Platform
+import es.davidrg.atril.ui.focus.InitialFocusEffect
+import es.davidrg.atril.ui.focus.atrilFocusVisual
+import es.davidrg.atril.ui.focus.gamepadNavigation
+import es.davidrg.atril.ui.focus.requestFocusWhenReady
 import es.davidrg.atril.ui.viewmodel.PlatformsViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -94,6 +99,9 @@ fun PlatformsScreen() {
     val allVisible = platforms.isNotEmpty() && platforms.all { it.visible }
     val windowInfo = es.davidrg.atril.ui.components.rememberWindowInfo()
     val compact = windowInfo.isCompact
+    val firstPlatformId = platforms.firstOrNull()?.id
+    val firstPlatformRequester = remember { FocusRequester() }
+    InitialFocusEffect(firstPlatformRequester, key = firstPlatformId, enabled = firstPlatformId != null)
 
     // La configuración de sync por plataforma solo tiene sentido si la
     // función está activada en Configuración.
@@ -118,6 +126,10 @@ fun PlatformsScreen() {
                     if (platforms.isNotEmpty()) {
                         TextButton(
                             onClick = { viewModel.setAllVisible(!allVisible) },
+                            modifier = Modifier.atrilFocusVisual(
+                                shape = RoundedCornerShape(50),
+                                scale = 1.05f,
+                            ),
                             contentPadding = PaddingValues(horizontal = 10.dp),
                         ) {
                             Icon(
@@ -180,6 +192,7 @@ fun PlatformsScreen() {
                     FilledTonalButton(
                         onClick = { viewModel.refreshPlatforms(settings.serverUrl, settings.apiKey) },
                         enabled = !isLoading,
+                        modifier = Modifier.atrilFocusVisual(shape = RoundedCornerShape(50), scale = 1.04f),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     ) {
                         if (isLoading) {
@@ -219,6 +232,7 @@ fun PlatformsScreen() {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .atrilFocusVisual(shape = RoundedCornerShape(12.dp), scale = 1.02f)
                             .clickable { statsExpanded = !statsExpanded }
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -272,11 +286,16 @@ fun PlatformsScreen() {
                             if (stats.byPlatform.size > 5) {
                                 TextButton(
                                     onClick = { showAllPlatforms = true },
+                                    modifier = Modifier
+                                        .padding(top = 2.dp)
+                                        .atrilFocusVisual(
+                                            shape = RoundedCornerShape(50),
+                                            scale = 1.05f,
+                                        ),
                                     contentPadding = PaddingValues(
                                         horizontal = 0.dp,
                                         vertical = 0.dp,
                                     ),
-                                    modifier = Modifier.padding(top = 2.dp),
                                 ) {
                                     Text(
                                         tr("android.platforms.show_more_platforms", stats.byPlatform.size - 5),
@@ -357,6 +376,11 @@ fun PlatformsScreen() {
                 items(platforms, key = { it.id }) { platform ->
                     PlatformCard(
                         platform = platform,
+                        firstFocusRequester = if (platform.id == firstPlatformId) {
+                            firstPlatformRequester
+                        } else {
+                            null
+                        },
                         retroArchBasePath = retroArchBasePath,
                         container = container,
                         syncEnabled = saveSyncEnabled,
@@ -379,6 +403,7 @@ fun PlatformsScreen() {
 @Composable
 private fun PlatformCard(
     platform: Platform,
+    firstFocusRequester: FocusRequester?,
     retroArchBasePath: String,
     container: es.davidrg.atril.data.AppContainer,
     syncEnabled: Boolean,
@@ -467,7 +492,10 @@ private fun PlatformCard(
                 // descarga): sin sentido si todas las funciones configurables
                 // están desactivadas.
                 if (syncEnabled || esdeEnabled || dualPathsEnabled) {
-                    IconButton(onClick = { expanded = !expanded }) {
+                    IconButton(
+                        onClick = { expanded = !expanded },
+                        modifier = Modifier.atrilFocusVisual(shape = CircleShape, scale = 1.10f),
+                    ) {
                         Icon(
                             if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                             contentDescription = tr("android.platforms.configure_sync"),
@@ -478,6 +506,11 @@ private fun PlatformCard(
                 Switch(
                     checked = platform.visible,
                     onCheckedChange = { onToggle(platform) },
+                    modifier = Modifier.atrilFocusVisual(
+                        shape = RoundedCornerShape(50),
+                        scale = 1.08f,
+                        focusRequester = firstFocusRequester,
+                    ),
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                         checkedTrackColor = MaterialTheme.colorScheme.primary,
@@ -513,6 +546,10 @@ private fun PlatformCard(
                             FilterChip(
                                 selected = platform.downloadStorage == storage,
                                 onClick = { onDownloadStorageChange(platform.id, storage) },
+                                modifier = Modifier.atrilFocusVisual(
+                                    shape = RoundedCornerShape(50),
+                                    scale = 1.05f,
+                                ),
                                 label = { Text(storage.label) },
                             )
                         }
@@ -556,6 +593,10 @@ private fun PlatformCard(
                                     if (emu.id == defaultEmulator.id) null else emu.id,
                                 )
                             },
+                            modifier = Modifier.atrilFocusVisual(
+                                shape = RoundedCornerShape(50),
+                                scale = 1.05f,
+                            ),
                             label = { Text(emu.displayName) },
                         )
                     }
@@ -594,7 +635,10 @@ private fun PlatformCard(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     trailingIcon = {
-                        IconButton(onClick = { showFolderPicker = true }) {
+                        IconButton(
+                            onClick = { showFolderPicker = true },
+                            modifier = Modifier.atrilFocusVisual(shape = CircleShape, scale = 1.10f),
+                        ) {
                             Icon(
                                 Icons.Filled.Folder,
                                 contentDescription = tr("common.select_folder"),
@@ -610,7 +654,9 @@ private fun PlatformCard(
                 ) {
                     FilledTonalButton(
                         onClick = { showFolderPicker = true },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .atrilFocusVisual(shape = RoundedCornerShape(50), scale = 1.04f),
                     ) {
                         Icon(
                             Icons.Filled.Folder,
@@ -623,13 +669,19 @@ private fun PlatformCard(
                     if (manualPath != displayedPath) {
                         Button(
                             onClick = { onSavesPathChange(platform.id, manualPath.trim()) },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .atrilFocusVisual(shape = RoundedCornerShape(50), scale = 1.04f),
                         ) {
                             Text(tr("game.sync.save_path"))
                         }
                     } else if (hasOverride) {
                         TextButton(
                             onClick = { onSavesPathChange(platform.id, null) },
+                            modifier = Modifier.atrilFocusVisual(
+                                shape = RoundedCornerShape(50),
+                                scale = 1.05f,
+                            ),
                         ) {
                             Text(tr("game.sync.reset"))
                         }
@@ -681,7 +733,9 @@ private fun PlatformCard(
                         )
                     },
                     enabled = !isExporting,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .atrilFocusVisual(shape = RoundedCornerShape(14.dp)),
                 ) {
                     if (isExporting) {
                         CircularProgressIndicator(

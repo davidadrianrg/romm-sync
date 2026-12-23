@@ -44,8 +44,12 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +61,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import es.davidrg.atril.AtrilApplication
 import es.davidrg.atril.core.i18n.tr
 import es.davidrg.atril.domain.model.DownloadTask
+import es.davidrg.atril.ui.focus.InitialFocusEffect
+import es.davidrg.atril.ui.focus.atrilFocusVisual
 import es.davidrg.atril.ui.viewmodel.DownloadQueueViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -77,6 +83,14 @@ fun DownloadQueueScreen() {
     val activeCount = downloads.count { it.isRunning || (!it.isCompleted && !it.isFailed) }
     val hasCompletedOrFailed = downloads.any { it.isCompleted || it.isFailed }
     val hasRunning = downloads.any { it.isRunning }
+    val firstTask = downloads.firstOrNull()
+    val initialFocusRequester = remember { FocusRequester() }
+    val firstCardHasAction = firstTask?.let { it.isRunning || it.isFailed } == true
+    InitialFocusEffect(
+        initialFocusRequester,
+        key = firstTask?.workId,
+        enabled = firstTask != null,
+    )
 
     Scaffold(
         topBar = {
@@ -102,7 +116,18 @@ fun DownloadQueueScreen() {
                 ),
                 actions = {
                     if (hasCompletedOrFailed) {
-                        TextButton(onClick = { viewModel.clearCompleted() }) {
+                        TextButton(
+                            onClick = { viewModel.clearCompleted() },
+                            modifier = Modifier.atrilFocusVisual(
+                                shape = RoundedCornerShape(50),
+                                scale = 1.05f,
+                                focusRequester = if (firstTask != null && !firstCardHasAction) {
+                                    initialFocusRequester
+                                } else {
+                                    null
+                                },
+                            ),
+                        ) {
                             Icon(
                                 Icons.Filled.CleaningServices,
                                 contentDescription = null,
@@ -115,6 +140,10 @@ fun DownloadQueueScreen() {
                     if (hasRunning) {
                         TextButton(
                             onClick = { viewModel.cancelAll() },
+                            modifier = Modifier.atrilFocusVisual(
+                                shape = RoundedCornerShape(50),
+                                scale = 1.05f,
+                            ),
                             colors = ButtonDefaults.textButtonColors(
                                 contentColor = MaterialTheme.colorScheme.error,
                             ),
@@ -142,6 +171,7 @@ fun DownloadQueueScreen() {
             items(downloads, key = { it.workId }) { task ->
                 DownloadCard(
                     task = task,
+                    focusRequester = if (task.workId == firstTask?.workId) initialFocusRequester else null,
                     onCancel = { viewModel.cancelDownload(task.romId) },
                     onRetry = { viewModel.retryDownload(task) },
                 )
@@ -164,6 +194,7 @@ private fun EmptyDownloads(modifier: Modifier = Modifier) {
 @Composable
 private fun DownloadCard(
     task: DownloadTask,
+    focusRequester: FocusRequester? = null,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -266,7 +297,14 @@ private fun DownloadCard(
 
             // Action
             if (task.isRunning) {
-                IconButton(onClick = onCancel) {
+                IconButton(
+                    onClick = onCancel,
+                    modifier = Modifier.atrilFocusVisual(
+                        shape = CircleShape,
+                        scale = 1.10f,
+                        focusRequester = focusRequester,
+                    ),
+                ) {
                     Icon(
                         Icons.Filled.Cancel,
                         contentDescription = tr("common.cancel"),
@@ -274,7 +312,14 @@ private fun DownloadCard(
                     )
                 }
             } else if (task.isFailed) {
-                TextButton(onClick = onRetry) {
+                TextButton(
+                    onClick = onRetry,
+                    modifier = Modifier.atrilFocusVisual(
+                        shape = RoundedCornerShape(50),
+                        scale = 1.05f,
+                        focusRequester = focusRequester,
+                    ),
+                ) {
                     Icon(
                         Icons.Filled.Refresh,
                         contentDescription = null,

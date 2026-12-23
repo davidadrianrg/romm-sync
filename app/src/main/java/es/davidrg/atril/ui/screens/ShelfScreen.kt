@@ -45,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
@@ -64,6 +65,9 @@ import es.davidrg.atril.AtrilApplication
 import es.davidrg.atril.core.i18n.tr
 import es.davidrg.atril.core.library.ShelfLayout
 import es.davidrg.atril.data.local.ServerConfig
+import es.davidrg.atril.ui.focus.InitialFocusEffect
+import es.davidrg.atril.ui.focus.atrilFocusVisual
+import es.davidrg.atril.ui.focus.requestFocusWhenReady
 import es.davidrg.atril.ui.viewmodel.ShelfItem
 import es.davidrg.atril.ui.viewmodel.ShelfViewModel
 
@@ -121,6 +125,30 @@ fun ShelfScreen() {
         platformFilter == null || it.rom.platformSlug == platformFilter
     }
 
+    // Foco con mando/teclado: un FocusRequester por tarjeta para poder
+    // enfocar la primera al entrar y devolver el foco a la que abrió la hoja.
+    val focusRequesters = remember { mutableMapOf<Int, FocusRequester>() }
+    val initialFocusDone = remember { mutableStateOf(false) }
+    var restoreFocusRomId by remember { mutableStateOf<Int?>(null) }
+    val firstVisibleId = visibleItems.firstOrNull()?.rom?.id
+    LaunchedEffect(firstVisibleId) {
+        if (!initialFocusDone.value && firstVisibleId != null) {
+            val requester = focusRequesters.getOrPut(firstVisibleId) { FocusRequester() }
+            requestFocusWhenReady(requester)
+            initialFocusDone.value = true
+        }
+    }
+    LaunchedEffect(selectedRomId, pendingDelete, restoreFocusRomId) {
+        if (selectedRomId == null && pendingDelete == null && restoreFocusRomId != null) {
+            val id = restoreFocusRomId
+            val requester = id?.let { focusRequesters[it] }
+            if (requester != null) {
+                requestFocusWhenReady(requester)
+            }
+            restoreFocusRomId = null
+        }
+    }
+
     LaunchedEffect(Unit) {
         viewModel.messages.collect { msg ->
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
@@ -152,6 +180,10 @@ fun ShelfScreen() {
                         FilterChip(
                             selected = platformFilter == null,
                             onClick = { platformFilter = null },
+                            modifier = Modifier.atrilFocusVisual(
+                                shape = RoundedCornerShape(50),
+                                scale = 1.05f,
+                            ),
                             label = {
                                 Text(
                                     tr("shelf.filter.all"),
@@ -164,6 +196,10 @@ fun ShelfScreen() {
                         FilterChip(
                             selected = platformFilter == slug,
                             onClick = { platformFilter = slug },
+                            modifier = Modifier.atrilFocusVisual(
+                                shape = RoundedCornerShape(50),
+                                scale = 1.05f,
+                            ),
                             label = {
                                 Text(
                                     label,
@@ -225,9 +261,13 @@ fun ShelfScreen() {
                                     verticalAlignment = Alignment.Bottom,
                                 ) {
                                     rowItems.forEach { item ->
+                                        val cardRequester = focusRequesters.getOrPut(item.rom.id) {
+                                            FocusRequester()
+                                        }
                                         ShelfCard(
                                             item = item,
                                             ratioCache = ratioCache,
+                                            focusRequester = cardRequester,
                                             modifier = Modifier.weight(1f),
                                             onClick = { selectedRomId = item.rom.id },
                                         )
@@ -249,7 +289,10 @@ fun ShelfScreen() {
     // ── Detalle del juego dentro de la propia estantería ──────────────
     selected?.let { item ->
         ModalBottomSheet(
-            onDismissRequest = { selectedRomId = null },
+            onDismissRequest = {
+                restoreFocusRomId = item.rom.id
+                selectedRomId = null
+            },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.surface,
         ) {
@@ -270,7 +313,10 @@ fun ShelfScreen() {
                 },
                 onDownload = {},
                 onDelete = { pendingDelete = item },
-                onClose = { selectedRomId = null },
+                onClose = {
+                    restoreFocusRomId = item.rom.id
+                    selectedRomId = null
+                },
                 serverUrl = settings.serverUrl,
                 apiKey = settings.apiKey,
                 isManualDownloaded = item.isManualDownloaded,
@@ -280,7 +326,7 @@ fun ShelfScreen() {
 
     // ── Confirmación de borrado ───────────────────────────────────────
     pendingDelete?.let { item ->
-        AlertDialog(
+        es.davidrg.atril.ui.focus.AtrilAlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text(tr("common.delete")) },
             text = {
@@ -293,14 +339,21 @@ fun ShelfScreen() {
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
-                    viewModel.delete(item)
-                    pendingDelete = null
-                    selectedRomId = null
-                }) { Text(tr("common.delete")) }
+                TextButton(
+                    onClick = {
+                        viewModel.delete(item)
+                        pendingDelete = null
+                        restoreFocusRomId = item.rom.id
+                        selectedRomId = null
+                    },
+                    modifier = Modifier.atrilFocusVisual(shape = RoundedCornerShape(50), scale = 1.05f),
+                ) { Text(tr("common.delete")) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text(tr("common.cancel")) }
+                TextButton(
+                    onClick = { pendingDelete = null },
+                    modifier = Modifier.atrilFocusVisual(shape = RoundedCornerShape(50), scale = 1.05f),
+                ) { Text(tr("common.cancel")) }
             },
         )
     }
@@ -379,6 +432,7 @@ private fun ShelfCard(
     item: ShelfItem,
     ratioCache: MutableMap<String, Float>,
     modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null,
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -421,7 +475,13 @@ private fun ShelfCard(
     val slugBlockHeight = slugLineHeight + 2.dp
 
     Card(
-        modifier = modifier.fillMaxHeight().combinedClickable(onClick = onClick, onLongClick = onClick),
+        modifier = modifier
+            .fillMaxHeight()
+            .atrilFocusVisual(
+                shape = MaterialTheme.shapes.medium,
+                focusRequester = focusRequester,
+            )
+            .combinedClickable(onClick = onClick, onLongClick = onClick),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,

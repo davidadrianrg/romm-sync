@@ -81,6 +81,24 @@ Funciona de forma nativa en **Android** (móvil o portátil) y en **Linux** (App
 - Biblioteca, Estantería, Descargas, Saves y Ajustes — mismo motor que Android, incluidos conflictos, copias de seguridad y exportación a ES-DE.
 - Comprobación de actualizaciones contra GitHub Releases.
 
+### Mando y teclado
+
+En Android puedes manejar toda la app con mando o teclado (sin librerías nuevas: eventos nativos `KeyEvent`) y siempre ves dónde está el foco: el elemento enfocado muestra un **borde de 2,5 dp con `colorScheme.primary`, un tinte y un ligero aumento de escala**, tanto en tema claro como oscuro. Solo hay un foco a la vez, cada pantalla y hoja inferior recibe foco inicial, al cerrar una hoja el foco vuelve a la tarjeta que la abrió, las listas hacen scroll para mantener visible el elemento enfocado y el toque con dedo sincroniza el foco con lo pulsado.
+
+| Mando / teclado | Acción |
+|---|---|
+| D-pad / stick / flechas (`KEYCODE_DPAD_*`) | Mueve el foco arriba / abajo / izquierda / derecha |
+| A, Enter, centro del D-pad | Activa el elemento enfocado |
+| B, Esc, Atrás | Vuelve atrás / cierra la hoja o el diálogo |
+| LB / RB (L1 / R1) | Pestaña anterior / siguiente |
+| Start | Abre Ajustes (o vuelve a Estantería si ya estás en Ajustes) |
+
+Funciona en Estantería/cuadrícula, Biblioteca, Plataformas, Descargas, Sincronizar, Configuración, la ficha de detalle y los diálogos (incluidos selectores de carpeta y menús).
+
+En escritorio, la navegación con teclado (Tab / flechas / Enter / Esc) usa el mismo anillo de foco visible en el rail, listas, tarjetas y acciones del detalle; **Esc** cierra la ficha del juego. Compose Desktop no expone la entrada de mando sin dependencias nativas, así que el mando en escritorio queda fuera de alcance a propósito — no se añadieron librerías de gamepad y Android sigue siendo el objetivo principal.
+
+Ambas plataformas comparten el mismo lenguaje de foco en claro y oscuro. Puedes reproducir el flujo de teclas de Android con [`scripts/gamepad-smoke.sh`](scripts/gamepad-smoke.sh) (`adb shell input keyevent KEYCODE_*`).
+
 ### Acceso, privacidad y actualizaciones
 
 - **Acceso con QR** usando la autorización de dispositivos de RomM: escribe la URL de tu servidor, escanea el QR con el móvil (o abre la página de aprobación en un navegador donde ya tengas la sesión de RomM iniciada), aprueba el dispositivo y listo. Sin contraseña y sin copiar ningún token de API, y sigue funcionando detrás de proxys OAuth tipo Authentik/Authelia. El token queda ligado al dispositivo y se puede revocar desde los dispositivos conectados de RomM; en Android se guarda en almacenamiento cifrado.

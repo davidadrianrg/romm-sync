@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import es.davidrg.atril.ui.focus.atrilFocusVisual
 
 /**
  * Botón circular con contenido centrado y contador opcional.
@@ -31,6 +32,7 @@ fun FilledTonalIconButton(
             modifier = Modifier
                 .size(size)
                 .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
+                .atrilFocusVisual(shape = CircleShape, scale = 1.10f)
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {

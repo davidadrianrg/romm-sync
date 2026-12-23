@@ -76,6 +76,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
@@ -84,8 +91,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import es.davidrg.atril.core.i18n.I18n
 import es.davidrg.atril.core.i18n.tr
 import es.davidrg.atril.core.ui.ConfigCategory
+import es.davidrg.atril.desktop.desktopFocusVisual
 import es.davidrg.atril.core.library.ShelfLayout
 import es.davidrg.atril.core.remote.dto.PlatformDto
 import es.davidrg.atril.core.remote.dto.RomDto
@@ -114,7 +123,32 @@ private fun DesktopAppContent(state: DesktopAppState) {
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    val focusManager = LocalFocusManager.current
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onKeyEvent { event ->
+                // Flechas: mueven el foco como en Android. Al ir en burbujeo, los
+                // campos de texto y sliders consumen antes sus propias flechas.
+                if (event.type == KeyEventType.KeyDown) {
+                    val direction = when (event.key) {
+                        Key.DirectionUp -> FocusDirection.Up
+                        Key.DirectionDown -> FocusDirection.Down
+                        Key.DirectionLeft -> FocusDirection.Left
+                        Key.DirectionRight -> FocusDirection.Right
+                        else -> null
+                    }
+                    if (direction != null) {
+                        focusManager.moveFocus(direction)
+                        true
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                }
+            },
+    ) {
         Row(Modifier.fillMaxSize()) {
             AppNavigationRail(state, section)
             Surface(Modifier.weight(1f).fillMaxSize()) {
@@ -208,9 +242,18 @@ private fun RailItem(
     badge: Int? = null,
 ) {
     val selected = current == target
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     NavigationRailItem(
         selected = selected,
         onClick = { state.navigate(target) },
+        modifier = Modifier.desktopFocusVisual(
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+            scale = 1.03f,
+            tintAlpha = 0.10f,
+            observeDescendants = true,
+            interactionSource = interaction,
+        ),
+        interactionSource = interaction,
         icon = {
             if (badge != null) {
                 BadgedBox(badge = {
@@ -578,18 +621,21 @@ fun LibraryScreen(state: DesktopAppState) {
             FilterChip(
                 selected = filter == LibraryFilter.ALL,
                 onClick = { state.setFilter(LibraryFilter.ALL) },
+                modifier = Modifier.desktopFocusVisual(shape = RoundedCornerShape(50), scale = 1.05f),
                 label = { Text(tr("library.filter.all")) },
             )
             Spacer(Modifier.width(8.dp))
             FilterChip(
                 selected = filter == LibraryFilter.MISSING,
                 onClick = { state.setFilter(LibraryFilter.MISSING) },
+                modifier = Modifier.desktopFocusVisual(shape = RoundedCornerShape(50), scale = 1.05f),
                 label = { Text(tr("library.filter.missing")) },
             )
             Spacer(Modifier.width(8.dp))
             FilterChip(
                 selected = filter == LibraryFilter.DOWNLOADED,
                 onClick = { state.setFilter(LibraryFilter.DOWNLOADED) },
+                modifier = Modifier.desktopFocusVisual(shape = RoundedCornerShape(50), scale = 1.05f),
                 label = { Text(tr("library.filter.downloaded")) },
             )
             Spacer(Modifier.weight(1f))
@@ -708,9 +754,11 @@ fun LibraryScreen(state: DesktopAppState) {
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.secondaryContainer,
                                 shadowElevation = 4.dp,
-                                modifier = Modifier.clickable {
-                                    scope.launch { gridState.animateScrollToItem(0) }
-                                },
+                                modifier = Modifier
+                                    .desktopFocusVisual(shape = CircleShape, scale = 1.08f)
+                                    .clickable {
+                                        scope.launch { gridState.animateScrollToItem(0) }
+                                    },
                             ) {
                                 Icon(
                                     AppIcons.KeyboardArrowUp,
@@ -783,6 +831,7 @@ private fun GameCardItem(card: GameCard, state: DesktopAppState, ratio: Float, t
         modifier = Modifier
             .padding(2.dp)
             .fillMaxWidth()
+            .desktopFocusVisual(shape = RoundedCornerShape(12.dp))
             .clickable { state.openGame(card) },
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
@@ -845,6 +894,7 @@ private fun GameCardItem(card: GameCard, state: DesktopAppState, ratio: Float, t
                         .padding(6.dp)
                         .size(30.dp)
                         .background(MaterialTheme.colorScheme.primary, CircleShape)
+                        .desktopFocusVisual(shape = CircleShape, scale = 1.15f)
                         .clickable { state.enqueue(card) },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1436,6 +1486,7 @@ fun SettingsScreen(state: DesktopAppState) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(
                     onClick = { page = null },
+                    modifier = Modifier.desktopFocusVisual(shape = RoundedCornerShape(12.dp)),
                     shape = RoundedCornerShape(12.dp),
                 ) {
                     Icon(AppIcons.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1957,12 +2008,14 @@ fun ShelfScreen(state: DesktopAppState) {
                         FilterChip(
                             selected = platformFilter == null,
                             onClick = { platformFilter = null },
+                            modifier = Modifier.desktopFocusVisual(shape = RoundedCornerShape(50), scale = 1.05f),
                             label = { Text(tr("shelf.filter.all")) },
                         )
                         platformsInShelf.forEach { (slug, label) ->
                             FilterChip(
                                 selected = platformFilter == slug,
                                 onClick = { platformFilter = slug },
+                                modifier = Modifier.desktopFocusVisual(shape = RoundedCornerShape(50), scale = 1.05f),
                                 label = { Text(label) },
                             )
                         }
@@ -2087,7 +2140,10 @@ private fun DesktopShelfCard(
     val slugBlockHeight = slugLineHeight + 4.dp
 
     Card(
-        modifier = modifier.fillMaxHeight().clickable(onClick = onClick),
+        modifier = modifier
+            .fillMaxHeight()
+            .desktopFocusVisual(shape = MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,

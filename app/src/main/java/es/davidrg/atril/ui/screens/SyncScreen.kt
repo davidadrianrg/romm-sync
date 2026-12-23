@@ -58,6 +58,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
@@ -75,6 +76,8 @@ import es.davidrg.atril.data.sync.ConflictInfo
 import es.davidrg.atril.data.sync.FailedOpInfo
 import es.davidrg.atril.data.sync.SyncState
 import es.davidrg.atril.ui.components.FolderPickerDialog
+import es.davidrg.atril.ui.focus.InitialFocusEffect
+import es.davidrg.atril.ui.focus.atrilFocusVisual
 import es.davidrg.atril.ui.viewmodel.SavePreviewItem
 import es.davidrg.atril.ui.viewmodel.SyncViewModel
 import es.davidrg.atril.util.isIgnoringBatteryOptimizations
@@ -125,6 +128,12 @@ fun SyncScreen() {
 
     var retroArchPath by remember { mutableStateOf("") }
     var showFolderPicker by remember { mutableStateOf(false) }
+    val initialFocusRequester = remember { FocusRequester() }
+    InitialFocusEffect(
+        initialFocusRequester,
+        key = settings.isConfigured,
+        enabled = settings.isConfigured,
+    )
 
     // Android 13+ exige POST_NOTIFICATIONS para mostrar la notificación fija
     // del servicio de vigilancia.
@@ -200,7 +209,11 @@ fun SyncScreen() {
                     onClick = { viewModel.triggerSync() },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp),
+                        .height(52.dp)
+                        .atrilFocusVisual(
+                            shape = RoundedCornerShape(14.dp),
+                            focusRequester = if (settings.isConfigured) initialFocusRequester else null,
+                        ),
                     shape = RoundedCornerShape(14.dp),
                     enabled = settings.isConfigured && !isRunning,
                 ) {
@@ -253,7 +266,9 @@ fun SyncScreen() {
                     Spacer(modifier = Modifier.height(8.dp))
                     FilledTonalButton(
                         onClick = { showFolderPicker = true },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .atrilFocusVisual(shape = RoundedCornerShape(14.dp)),
                     ) {
                         Icon(
                             Icons.Filled.Folder,
@@ -295,6 +310,10 @@ fun SyncScreen() {
                             FilterChip(
                                 selected = syncInterval == minutes,
                                 onClick = { viewModel.setSyncInterval(minutes) },
+                                modifier = Modifier.atrilFocusVisual(
+                                    shape = RoundedCornerShape(50),
+                                    scale = 1.05f,
+                                ),
                                 label = { Text(labels[index]) },
                             )
                         }
@@ -338,6 +357,7 @@ fun SyncScreen() {
                                 Spacer(modifier = Modifier.height(8.dp))
                                 FilledTonalButton(
                                     onClick = { requestIgnoreBatteryOptimizations(context) },
+                                    modifier = Modifier.atrilFocusVisual(shape = RoundedCornerShape(50), scale = 1.04f),
                                 ) {
                                     Text(tr("android.sync.battery.disable"))
                                 }
@@ -366,6 +386,10 @@ fun SyncScreen() {
                         Spacer(modifier = Modifier.width(12.dp))
                         Switch(
                             checked = watchEnabled,
+                            modifier = Modifier.atrilFocusVisual(
+                                shape = RoundedCornerShape(50),
+                                scale = 1.08f,
+                            ),
                             onCheckedChange = { enabled ->
                                 val needsPermission =
                                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -491,6 +515,7 @@ fun SyncScreen() {
                     FilledTonalButton(
                         onClick = { viewModel.scanLocalSaves() },
                         enabled = !isScanning,
+                        modifier = Modifier.atrilFocusVisual(shape = RoundedCornerShape(50), scale = 1.04f),
                     ) {
                         Icon(
                             Icons.Outlined.Sync,
@@ -641,6 +666,7 @@ private fun StatusCard(
                 Spacer(modifier = Modifier.height(4.dp))
                 OutlinedButton(
                     onClick = onCancel,
+                    modifier = Modifier.atrilFocusVisual(shape = RoundedCornerShape(12.dp)),
                     shape = RoundedCornerShape(12.dp),
                 ) {
                     Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -893,7 +919,9 @@ private fun ConflictItemRow(
             FilledTonalButton(
                 onClick = { onResolve(conflict.romId, conflict.fileName, "local") },
                 enabled = !isResolving,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .atrilFocusVisual(shape = RoundedCornerShape(50), scale = 1.04f),
             ) {
                 if (isResolving) {
                     CircularProgressIndicator(
@@ -913,7 +941,9 @@ private fun ConflictItemRow(
             FilledTonalButton(
                 onClick = { onResolve(conflict.romId, conflict.fileName, "server") },
                 enabled = !isResolving,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .atrilFocusVisual(shape = RoundedCornerShape(50), scale = 1.04f),
             ) {
                 Icon(
                     Icons.Filled.CloudDownload,

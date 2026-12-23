@@ -90,6 +90,7 @@ fun GameDetailPanel(card: GameCard, state: DesktopAppState) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(
                 onClick = state::closeGame,
+                modifier = Modifier.desktopFocusVisual(shape = RoundedCornerShape(12.dp)),
                 shape = RoundedCornerShape(12.dp),
             ) {
                 Icon(AppIcons.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -180,6 +181,7 @@ fun GameDetailPanel(card: GameCard, state: DesktopAppState) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         OutlinedButton(
                             onClick = { showDeleteDialog = true },
+                            modifier = Modifier.desktopFocusVisual(shape = RoundedCornerShape(14.dp)),
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 contentColor = MaterialTheme.colorScheme.error,
@@ -194,6 +196,7 @@ fun GameDetailPanel(card: GameCard, state: DesktopAppState) {
                             Spacer(Modifier.width(10.dp))
                             OutlinedButton(
                                 onClick = { state.unmarkDownloadedManually(card) },
+                                modifier = Modifier.desktopFocusVisual(shape = RoundedCornerShape(14.dp)),
                                 shape = RoundedCornerShape(14.dp),
                             ) {
                                 Text(tr("library.unmark_downloaded"))
@@ -212,6 +215,7 @@ fun GameDetailPanel(card: GameCard, state: DesktopAppState) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Button(
                             onClick = { state.enqueue(card) },
+                            modifier = Modifier.desktopFocusVisual(shape = RoundedCornerShape(14.dp)),
                             shape = RoundedCornerShape(14.dp),
                         ) {
                             Icon(AppIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -221,6 +225,7 @@ fun GameDetailPanel(card: GameCard, state: DesktopAppState) {
                         Spacer(Modifier.width(10.dp))
                         OutlinedButton(
                             onClick = { state.markDownloadedManually(card) },
+                            modifier = Modifier.desktopFocusVisual(shape = RoundedCornerShape(14.dp)),
                             shape = RoundedCornerShape(14.dp),
                         ) {
                             Text(tr("library.mark_downloaded"))
@@ -243,7 +248,10 @@ fun GameDetailPanel(card: GameCard, state: DesktopAppState) {
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (summary.length > 160) {
-                    TextButton(onClick = { expandedSummary = !expandedSummary }) {
+                    TextButton(
+                        onClick = { expandedSummary = !expandedSummary },
+                        modifier = Modifier.desktopFocusVisual(shape = RoundedCornerShape(50), scale = 1.05f),
+                    ) {
                         Text(if (expandedSummary) tr("game.summary.show_less") else tr("game.summary.show_more"))
                     }
                 }
@@ -397,6 +405,7 @@ fun GameDetailPanel(card: GameCard, state: DesktopAppState) {
         // ── Buscar coincidencia (si el escaneo no reconoció el juego) ──
         OutlinedButton(
             onClick = { showMatchDialog = true },
+            modifier = Modifier.desktopFocusVisual(shape = RoundedCornerShape(14.dp)),
             shape = RoundedCornerShape(14.dp),
         ) {
             Text(tr("library.match.title"))

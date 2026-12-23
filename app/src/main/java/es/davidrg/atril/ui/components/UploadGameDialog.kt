@@ -32,6 +32,9 @@ import es.davidrg.atril.core.remote.NetworkModule
 import es.davidrg.atril.core.upload.RomUploader
 import es.davidrg.atril.data.storage.SafFolder
 import es.davidrg.atril.domain.model.Platform
+import es.davidrg.atril.ui.focus.AtrilAlertDialog
+import es.davidrg.atril.ui.focus.atrilFocusVisual
+import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -229,7 +232,7 @@ fun UploadGameDialog(
         }
     }
 
-    AlertDialog(
+    AtrilAlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(tr("library.upload.title")) },
         text = {
@@ -243,14 +246,26 @@ fun UploadGameDialog(
                         FilterChip(
                             selected = platformId == platform.id,
                             onClick = { platformId = platform.id },
+                            modifier = Modifier.atrilFocusVisual(
+                                shape = RoundedCornerShape(50),
+                                scale = 1.05f,
+                            ),
                             label = { Text(platform.name, style = MaterialTheme.typography.labelSmall) },
                         )
                     }
                 }
-                OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !busy) {
+                OutlinedButton(
+                    onClick = { picker.launch(arrayOf("*/*")) },
+                    enabled = !busy,
+                    modifier = Modifier.atrilFocusVisual(shape = RoundedCornerShape(50), scale = 1.04f),
+                ) {
                     Text(tr("library.upload.pick"))
                 }
-                OutlinedButton(onClick = { folderPicker.launch(null) }, enabled = !busy) {
+                OutlinedButton(
+                    onClick = { folderPicker.launch(null) },
+                    enabled = !busy,
+                    modifier = Modifier.atrilFocusVisual(shape = RoundedCornerShape(50), scale = 1.04f),
+                ) {
                     Text(tr("library.upload.folder"))
                 }
                 if (selection.isNotBlank()) {
@@ -294,13 +309,20 @@ fun UploadGameDialog(
             TextButton(
                 enabled = !busy && (singleFile != null || folderFiles.isNotEmpty()) && platformId != null,
                 onClick = { runUpload() },
+                modifier = Modifier.atrilFocusVisual(shape = RoundedCornerShape(50), scale = 1.05f),
             ) { Text(tr("library.upload.start")) }
         },
         dismissButton = {
             if (busy) {
-                TextButton(onClick = { job?.cancel() }) { Text(tr("common.cancel")) }
+                TextButton(
+                    onClick = { job?.cancel() },
+                    modifier = Modifier.atrilFocusVisual(shape = RoundedCornerShape(50), scale = 1.05f),
+                ) { Text(tr("common.cancel")) }
             } else {
-                TextButton(onClick = onDismiss) { Text(tr("common.close")) }
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.atrilFocusVisual(shape = RoundedCornerShape(50), scale = 1.05f),
+                ) { Text(tr("common.close")) }
             }
         },
     )

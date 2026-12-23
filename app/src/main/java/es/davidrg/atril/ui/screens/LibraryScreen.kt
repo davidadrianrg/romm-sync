@@ -105,6 +105,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -112,6 +113,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -139,6 +143,11 @@ import es.davidrg.atril.domain.model.formatBytesForUi
 import es.davidrg.atril.domain.model.Platform
 import es.davidrg.atril.domain.model.Rom
 import es.davidrg.atril.domain.model.RomWithStatus
+import es.davidrg.atril.ui.focus.AtrilAlertDialog
+import es.davidrg.atril.ui.focus.InitialFocusEffect
+import es.davidrg.atril.ui.focus.atrilFocusVisual
+import es.davidrg.atril.ui.focus.gamepadNavigation
+import es.davidrg.atril.ui.focus.requestFocusWhenReady
 import es.davidrg.atril.ui.components.FilledTonalIconButton
 import es.davidrg.atril.ui.viewmodel.LibraryEvent
 import es.davidrg.atril.ui.viewmodel.LibraryViewModel
@@ -266,6 +275,29 @@ fun LibraryScreen() {
         }
     }
 
+    // Foco con mando/teclado: foco inicial en la primera tarjeta y retorno a la
+    // tarjeta que abrió la hoja de detalle al cerrarla.
+    val cardFocusRequesters = remember { mutableMapOf<Int, FocusRequester>() }
+    val platformSelectorRequester = remember { FocusRequester() }
+    var initialFocusDone by remember { mutableStateOf(false) }
+    var pendingGridFocus by remember { mutableStateOf(false) }
+    var restoreFocusRomId by remember { mutableStateOf<Int?>(null) }
+    val firstRomId = filteredRoms.firstOrNull()?.rom?.id
+    // Sin plataforma elegida, el foco inicial cae en el selector de plataforma.
+    LaunchedEffect(selectedPlatformId) {
+        if (selectedPlatformId == null) {
+            requestFocusWhenReady(platformSelectorRequester)
+        }
+    }
+    LaunchedEffect(firstRomId, pendingGridFocus) {
+        if (firstRomId != null && (!initialFocusDone || pendingGridFocus)) {
+            if (pendingGridFocus) kotlinx.coroutines.delay(120)
+            val requester = cardFocusRequesters.getOrPut(firstRomId) { FocusRequester() }
+            requestFocusWhenReady(requester)
+            initialFocusDone = true
+            pendingGridFocus = false
+        }
+    }
     // Missing across the WHOLE platform (all server pages), not only the pages
     // scrolled so far. Fallback to the local list while the full fetch runs.
     val platformMissing by viewModel.platformMissingRoms.collectAsState()
@@ -303,6 +335,17 @@ fun LibraryScreen() {
     var romPendingDestination by remember { mutableStateOf<Rom?>(null) }
     // Destino elegido en el diálogo batch (null = interna; ruta = SD).
     var batchSelectedRoot by remember { mutableStateOf<String?>(null) }
+
+    // Devuelve el foco a la tarjeta que abrió la hoja/diálogo cuando se cierran.
+    LaunchedEffect(selectedRom?.id, romPendingDestination?.id, romToDelete?.id, restoreFocusRomId) {
+        if (selectedRom == null && romPendingDestination == null && romToDelete == null &&
+            restoreFocusRomId != null
+        ) {
+            val requester = restoreFocusRomId?.let { cardFocusRequesters[it] }
+            if (requester != null) requestFocusWhenReady(requester)
+            restoreFocusRomId = null
+        }
+    }
 
     // Al abrir el diálogo batch, arranca con el destino por defecto de la
     // plataforma (o Interna si la plataforma está en "Preguntar").
@@ -436,6 +479,7 @@ fun LibraryScreen() {
                     onClick = {
                         scope.launch { gridState.animateScrollToItem(0) }
                     },
+                    modifier = Modifier.atrilFocusVisual(shape = CircleShape, scale = 1.08f),
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     shape = CircleShape,
@@ -483,7 +527,26 @@ fun LibraryScreen() {
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(if (compact) 46.dp else 56.dp)
-                            .menuAnchor(),
+                            .atrilFocusVisual(
+                                shape = fieldShape,
+                                scale = 1.02f,
+                                focusRequester = platformSelectorRequester,
+                            )
+                            .menuAnchor()
+                            .onPreviewKeyEvent { event ->
+                                val code = event.nativeKeyEvent.keyCode
+                                if (event.type == KeyEventType.KeyDown && (
+                                        code == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
+                                            code == android.view.KeyEvent.KEYCODE_ENTER ||
+                                            code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+                                        )
+                                ) {
+                                    platformMenuExpanded = !platformMenuExpanded
+                                    true
+                                } else {
+                                    false
+                                }
+                            },
                     )
                     ExposedDropdownMenu(
                         expanded = platformMenuExpanded,
@@ -492,10 +555,15 @@ fun LibraryScreen() {
                         platforms.forEach { platform ->
                             DropdownMenuItem(
                                 text = { Text("${platform.name} (${platform.romCount})") },
+                                modifier = Modifier.atrilFocusVisual(
+                                    shape = RoundedCornerShape(10.dp),
+                                    scale = 1.02f,
+                                ),
                                 onClick = {
                                     searchQuery = ""
                                     viewModel.selectPlatform(platform.id, settings.serverUrl, settings.apiKey)
                                     platformMenuExpanded = false
+                                    pendingGridFocus = true
                                 },
                             )
                         }
@@ -529,7 +597,8 @@ fun LibraryScreen() {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 6.dp)
-                    .height(if (compact) 46.dp else 56.dp),
+                    .height(if (compact) 46.dp else 56.dp)
+                    .atrilFocusVisual(shape = fieldShape, scale = 1.02f),
             )
 
             // ── Fila 3: filtros + orden + región + aleatorio ────────────
@@ -544,6 +613,10 @@ fun LibraryScreen() {
                     FilterChip(
                         selected = selectedFilter == filter,
                         onClick = { selectedFilter = filter },
+                        modifier = Modifier.atrilFocusVisual(
+                            shape = RoundedCornerShape(50),
+                            scale = 1.05f,
+                        ),
                         label = {
                             Text(
                                 tr(filter.labelKey),
@@ -561,13 +634,19 @@ fun LibraryScreen() {
 
                 // Juego aleatorio de la vista actual
                 if (romsWithStatus.isNotEmpty()) {
-                    IconButton(onClick = { selectedRom = romsWithStatus.random().rom }) {
+                    IconButton(
+                        onClick = { selectedRom = romsWithStatus.random().rom },
+                        modifier = Modifier.atrilFocusVisual(shape = CircleShape, scale = 1.10f),
+                    ) {
                         Icon(Icons.Filled.Casino, contentDescription = tr("library.random_game"))
                     }
                 }
 
                 // Subir juego al servidor
-                IconButton(onClick = { showUploadGame = true }) {
+                IconButton(
+                    onClick = { showUploadGame = true },
+                    modifier = Modifier.atrilFocusVisual(shape = CircleShape, scale = 1.10f),
+                ) {
                     Icon(Icons.Outlined.Upload, contentDescription = tr("library.upload.title"))
                 }
 
@@ -575,7 +654,10 @@ fun LibraryScreen() {
                 if (availableRegions.isNotEmpty()) {
                     var regionMenu by remember { mutableStateOf(false) }
                     Box {
-                        IconButton(onClick = { regionMenu = true }) {
+                        IconButton(
+                            onClick = { regionMenu = true },
+                            modifier = Modifier.atrilFocusVisual(shape = CircleShape, scale = 1.10f),
+                        ) {
                             Icon(
                                 Icons.Filled.Public,
                                 contentDescription = tr("library.filter_region"),
@@ -601,7 +683,10 @@ fun LibraryScreen() {
                 // Orden
                 var sortMenu by remember { mutableStateOf(false) }
                 Box {
-                    IconButton(onClick = { sortMenu = true }) {
+                    IconButton(
+                        onClick = { sortMenu = true },
+                        modifier = Modifier.atrilFocusVisual(shape = CircleShape, scale = 1.10f),
+                    ) {
                         Icon(
                             Icons.Filled.Sort,
                             contentDescription = tr("android.library.sort"),
@@ -700,9 +785,13 @@ fun LibraryScreen() {
                     contentPadding = PaddingValues(vertical = 8.dp),
                 ) {
                     items(filteredRoms, key = { it.rom.id }) { romStatus ->
+                        val cardRequester = cardFocusRequesters.getOrPut(romStatus.rom.id) {
+                            FocusRequester()
+                        }
                         RomCard(
                             romWithStatus = romStatus,
                             coverAspectRatio = coverAspectRatio,
+                            focusRequester = cardRequester,
                             onDownload = { startDownload(romStatus.rom) },
                             onLongPress = { selectedRom = romStatus.rom },
                         )
@@ -759,7 +848,10 @@ fun LibraryScreen() {
                 )
         }
         ModalBottomSheet(
-            onDismissRequest = { selectedRom = null },
+            onDismissRequest = {
+                restoreFocusRomId = rom.id
+                selectedRom = null
+            },
             sheetState = if (isCompactSheet) {
                 rememberModalBottomSheetState(skipPartiallyExpanded = true)
             } else {
@@ -780,22 +872,29 @@ fun LibraryScreen() {
                 onExcludedFromSyncChange = { excluded -> viewModel.setRomExcludedFromSync(rom.id, excluded) },
                 onDownload = {
                     startDownload(rom)
+                    restoreFocusRomId = rom.id
                     selectedRom = null
                 },
                 onDelete = {
+                    restoreFocusRomId = rom.id
                     romToDelete = selectedRom
                     selectedRom = null
                 },
-                onClose = { selectedRom = null },
+                onClose = {
+                    restoreFocusRomId = rom.id
+                    selectedRom = null
+                },
                 serverUrl = settings.serverUrl,
                 apiKey = settings.apiKey,
                 isManualDownloaded = romStatus?.groupRomIds?.all { it in manualIds } == true,
                 onMarkDownloaded = {
                     viewModel.markDownloadedManually(rom, romStatus?.groupRomIds ?: listOf(rom.id))
+                    restoreFocusRomId = rom.id
                     selectedRom = null
                 },
                 onUnmarkDownloaded = {
                     viewModel.unmarkDownloadedManually(rom, romStatus?.groupRomIds ?: listOf(rom.id))
+                    restoreFocusRomId = rom.id
                     selectedRom = null
                 },
                 showMoveOption = settings.dualRomsPathsEnabled,
@@ -823,7 +922,7 @@ fun LibraryScreen() {
     if (showBatchDialog && missingRoms.isNotEmpty()) {
         val platformName = platforms.find { it.id == selectedPlatformId }?.name
             ?: tr("android.library.platform_fallback")
-        AlertDialog(
+        AtrilAlertDialog(
             onDismissRequest = { showBatchDialog = false },
             icon = {
                 Icon(
@@ -850,11 +949,19 @@ fun LibraryScreen() {
                             FilterChip(
                                 selected = batchSelectedRoot == null,
                                 onClick = { batchSelectedRoot = null },
+                                modifier = Modifier.atrilFocusVisual(
+                                    shape = RoundedCornerShape(50),
+                                    scale = 1.05f,
+                                ),
                                 label = { Text(tr("android.library.storage_internal")) },
                             )
                             FilterChip(
                                 selected = batchSelectedRoot != null,
                                 onClick = { batchSelectedRoot = settings.secondaryRomsPath },
+                                modifier = Modifier.atrilFocusVisual(
+                                    shape = RoundedCornerShape(50),
+                                    scale = 1.05f,
+                                ),
                                 label = { Text(tr("android.library.storage_sd")) },
                             )
                         }
@@ -871,12 +978,22 @@ fun LibraryScreen() {
                         )
                         showBatchDialog = false
                     },
+                    modifier = Modifier.atrilFocusVisual(
+                        shape = RoundedCornerShape(50),
+                        scale = 1.05f,
+                    ),
                 ) {
                     Text(tr("common.download"))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showBatchDialog = false }) {
+                TextButton(
+                    onClick = { showBatchDialog = false },
+                    modifier = Modifier.atrilFocusVisual(
+                        shape = RoundedCornerShape(50),
+                        scale = 1.05f,
+                    ),
+                ) {
                     Text(tr("common.cancel"))
                 }
             },
@@ -885,7 +1002,7 @@ fun LibraryScreen() {
 
     // ── Dual-path destination picker (single ROM) ─────────────────────────
     romPendingDestination?.let { rom ->
-        AlertDialog(
+        AtrilAlertDialog(
             onDismissRequest = { romPendingDestination = null },
             icon = {
                 Icon(
@@ -919,6 +1036,10 @@ fun LibraryScreen() {
                         enqueueSingleDownload(rom, null)
                         romPendingDestination = null
                     },
+                    modifier = Modifier.atrilFocusVisual(
+                        shape = RoundedCornerShape(50),
+                        scale = 1.05f,
+                    ),
                 ) {
                     Text(tr("android.library.storage_internal_memory"))
                 }
@@ -929,6 +1050,10 @@ fun LibraryScreen() {
                         enqueueSingleDownload(rom, settings.secondaryRomsPath)
                         romPendingDestination = null
                     },
+                    modifier = Modifier.atrilFocusVisual(
+                        shape = RoundedCornerShape(50),
+                        scale = 1.05f,
+                    ),
                 ) {
                     Text(tr("android.library.storage_sd"))
                 }
@@ -938,7 +1063,7 @@ fun LibraryScreen() {
 
     // ── Delete download confirmation dialog ───────────────────────────────
     romToDelete?.let { rom ->
-        AlertDialog(
+        AtrilAlertDialog(
             onDismissRequest = { romToDelete = null },
             icon = {
                 Icon(
@@ -966,6 +1091,10 @@ fun LibraryScreen() {
                         viewModel.deleteDownloadedRom(rom, groupIds)
                         romToDelete = null
                     },
+                    modifier = Modifier.atrilFocusVisual(
+                        shape = RoundedCornerShape(50),
+                        scale = 1.05f,
+                    ),
                     colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
                         contentColor = MaterialTheme.colorScheme.error,
                     ),
@@ -974,7 +1103,13 @@ fun LibraryScreen() {
                 }
             },
             dismissButton = {
-                TextButton(onClick = { romToDelete = null }) {
+                TextButton(
+                    onClick = { romToDelete = null },
+                    modifier = Modifier.atrilFocusVisual(
+                        shape = RoundedCornerShape(50),
+                        scale = 1.05f,
+                    ),
+                ) {
                     Text(tr("common.cancel"))
                 }
             },
@@ -988,6 +1123,7 @@ fun LibraryScreen() {
 private fun RomCard(
     romWithStatus: RomWithStatus,
     coverAspectRatio: Float,
+    focusRequester: FocusRequester? = null,
     onDownload: (RomWithStatus) -> Unit,
     onLongPress: (RomWithStatus) -> Unit,
 ) {
@@ -1014,6 +1150,10 @@ private fun RomCard(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(cardAspectRatio)
+            .atrilFocusVisual(
+                shape = RoundedCornerShape(12.dp),
+                focusRequester = focusRequester,
+            )
             .clip(RoundedCornerShape(12.dp))
             .background(
                 Brush.verticalGradient(
@@ -1029,7 +1169,7 @@ private fun RomCard(
                 shape = RoundedCornerShape(12.dp),
             )
             .combinedClickable(
-                onClick = {},
+                onClick = { onLongPress(romWithStatus) },
                 onLongClick = { onLongPress(romWithStatus) },
             ),
         contentAlignment = Alignment.Center,
@@ -1135,6 +1275,7 @@ private fun RomCard(
                         MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
                         CircleShape,
                     )
+                    .atrilFocusVisual(shape = CircleShape, scale = 1.15f)
                     .combinedClickable(onClick = { onDownload(romWithStatus) }),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1212,15 +1353,18 @@ internal fun RomDetailSheet(
     var expanded by remember { mutableStateOf(false) }
     var showFolderPicker by remember { mutableStateOf(false) }
     var showMatchDialog by remember { mutableStateOf(false) }
+    val initialFocusRequester = remember { FocusRequester() }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .padding(bottom = 32.dp)
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(rememberScrollState())
+            .gamepadNavigation(onBack = onClose),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        InitialFocusEffect(initialFocusRequester, key = rom.id)
         // ── Cabecera: portada, título y chips (plataforma, región, estado) ──
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1276,7 +1420,14 @@ internal fun RomDetailSheet(
                     }
                 }
             }
-            IconButton(onClick = onClose) {
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier.atrilFocusVisual(
+                    shape = CircleShape,
+                    scale = 1.10f,
+                    focusRequester = if (isDownloading) initialFocusRequester else null,
+                ),
+            ) {
                 Icon(Icons.Filled.Close, contentDescription = tr("game.viewer.close"))
             }
         }
@@ -1305,7 +1456,12 @@ internal fun RomDetailSheet(
                     if (showMoveOption) {
                         OutlinedButton(
                             onClick = { onMove(!isOnSd) },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .atrilFocusVisual(
+                                    shape = RoundedCornerShape(14.dp),
+                                    focusRequester = initialFocusRequester,
+                                ),
                             enabled = !isMoving,
                             shape = RoundedCornerShape(14.dp),
                         ) {
@@ -1351,7 +1507,12 @@ internal fun RomDetailSheet(
                     }
                     OutlinedButton(
                         onClick = onDelete,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .atrilFocusVisual(
+                                shape = RoundedCornerShape(14.dp),
+                                focusRequester = if (!showMoveOption) initialFocusRequester else null,
+                            ),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = MaterialTheme.colorScheme.error,
@@ -1369,7 +1530,9 @@ internal fun RomDetailSheet(
                     if (isManualDownloaded) {
                         OutlinedButton(
                             onClick = onUnmarkDownloaded,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .atrilFocusVisual(shape = RoundedCornerShape(14.dp)),
                             shape = RoundedCornerShape(14.dp),
                         ) {
                             Text(tr("library.unmark_downloaded"))
@@ -1392,7 +1555,11 @@ internal fun RomDetailSheet(
                         onClick = onDownload,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp),
+                            .height(48.dp)
+                            .atrilFocusVisual(
+                                shape = RoundedCornerShape(14.dp),
+                                focusRequester = initialFocusRequester,
+                            ),
                         shape = RoundedCornerShape(14.dp),
                     ) {
                         Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -1401,7 +1568,9 @@ internal fun RomDetailSheet(
                     }
                     OutlinedButton(
                         onClick = onMarkDownloaded,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .atrilFocusVisual(shape = RoundedCornerShape(14.dp)),
                         shape = RoundedCornerShape(14.dp),
                     ) {
                         Icon(Icons.Filled.DownloadDone, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -1428,6 +1597,10 @@ internal fun RomDetailSheet(
                 if (summary.length > 160) {
                     TextButton(
                         onClick = { expanded = !expanded },
+                        modifier = Modifier.atrilFocusVisual(
+                            shape = RoundedCornerShape(50),
+                            scale = 1.05f,
+                        ),
                         contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
                     ) {
                         Icon(
@@ -1462,6 +1635,7 @@ internal fun RomDetailSheet(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(width = 148.dp, height = 84.dp)
+                                    .atrilFocusVisual(shape = RoundedCornerShape(10.dp))
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(MaterialTheme.colorScheme.surfaceVariant)
                                     .clickable { selectedShot = index },
@@ -1487,6 +1661,7 @@ internal fun RomDetailSheet(
                     val context = LocalContext.current
                     FilledTonalButton(
                         onClick = { openTrailer(context, videoId) },
+                        modifier = Modifier.atrilFocusVisual(shape = RoundedCornerShape(14.dp)),
                         shape = RoundedCornerShape(14.dp),
                     ) {
                         Icon(Icons.Filled.PlayCircle, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -1621,6 +1796,7 @@ internal fun RomDetailSheet(
                     Switch(
                         checked = excludedFromSync,
                         onCheckedChange = onExcludedFromSyncChange,
+                        modifier = Modifier.atrilFocusVisual(shape = RoundedCornerShape(50), scale = 1.08f),
                     )
                 }
 
@@ -1651,7 +1827,10 @@ internal fun RomDetailSheet(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         trailingIcon = {
-                            IconButton(onClick = { showFolderPicker = true }) {
+                            IconButton(
+                                onClick = { showFolderPicker = true },
+                                modifier = Modifier.atrilFocusVisual(shape = CircleShape, scale = 1.10f),
+                            ) {
                                 Icon(
                                     Icons.Filled.Folder,
                                     contentDescription = tr("common.select_folder"),
@@ -1666,7 +1845,9 @@ internal fun RomDetailSheet(
                     ) {
                         FilledTonalButton(
                             onClick = { showFolderPicker = true },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .atrilFocusVisual(shape = RoundedCornerShape(14.dp)),
                             shape = RoundedCornerShape(14.dp),
                         ) {
                             Icon(Icons.Filled.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1676,13 +1857,21 @@ internal fun RomDetailSheet(
                         if (manualPath != displayedPath) {
                             Button(
                                 onClick = { onSavesPathOverrideChange(manualPath.trim()) },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .atrilFocusVisual(shape = RoundedCornerShape(14.dp)),
                                 shape = RoundedCornerShape(14.dp),
                             ) {
                                 Text(tr("game.sync.save_path"))
                             }
                         } else if (hasOverride) {
-                            TextButton(onClick = { onSavesPathOverrideChange(null) }) {
+                            TextButton(
+                                onClick = { onSavesPathOverrideChange(null) },
+                                modifier = Modifier.atrilFocusVisual(
+                                    shape = RoundedCornerShape(50),
+                                    scale = 1.05f,
+                                ),
+                            ) {
                                 Text(tr("game.sync.reset"))
                             }
                         }
@@ -1742,6 +1931,10 @@ internal fun RomDetailSheet(
                             }
                             TextButton(
                                 enabled = !restoring,
+                                modifier = Modifier.atrilFocusVisual(
+                                    shape = RoundedCornerShape(50),
+                                    scale = 1.05f,
+                                ),
                                 onClick = {
                                     restoreScope.launch {
                                         restoring = true
@@ -1759,7 +1952,9 @@ internal fun RomDetailSheet(
         // ── Buscar coincidencia (si el escaneo no reconoció el juego) ──
         OutlinedButton(
             onClick = { showMatchDialog = true },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .atrilFocusVisual(shape = RoundedCornerShape(14.dp)),
             shape = RoundedCornerShape(14.dp),
         ) {
             Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1888,12 +2083,15 @@ private fun ScreenshotViewerDialog(
     onDismiss: () -> Unit,
 ) {
     val pagerState = rememberPagerState(initialPage = initialIndex) { screenshots.size }
+    val closeRequester = remember { FocusRequester() }
     Dialog(onDismissRequest = onDismiss) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.95f)),
+                .background(Color.Black.copy(alpha = 0.95f))
+                .gamepadNavigation(onBack = onDismiss),
         ) {
+            InitialFocusEffect(closeRequester, key = initialIndex)
             HorizontalPager(state = pagerState) { page ->
                 var zoomed by remember(page) { mutableStateOf(false) }
                 AsyncImage(
@@ -1902,6 +2100,7 @@ private fun ScreenshotViewerDialog(
                     contentScale = if (zoomed) ContentScale.FillBounds else ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
+                        .atrilFocusVisual(shape = RoundedCornerShape(0.dp), scale = 1.0f)
                         .combinedClickable(
                             onClick = { zoomed = !zoomed },
                             onLongClick = { zoomed = !zoomed },
@@ -1920,7 +2119,13 @@ private fun ScreenshotViewerDialog(
             // Botón cerrar
             IconButton(
                 onClick = onDismiss,
-                modifier = Modifier.align(Alignment.TopEnd),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .atrilFocusVisual(
+                        shape = CircleShape,
+                        scale = 1.10f,
+                        focusRequester = closeRequester,
+                    ),
             ) {
                 Icon(
                     Icons.Filled.Close,

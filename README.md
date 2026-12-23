@@ -81,6 +81,24 @@ It runs natively on **Android** (phone or handheld) and on **Linux** (x86_64 and
 - Library, Shelf, Downloads, Saves and Settings — same engine as Android, including conflict resolution, backups and ES-DE export.
 - Update check against GitHub Releases.
 
+### Gamepad & keyboard control
+
+On Android you can drive the whole app with a gamepad or keyboard (no extra libraries — native `KeyEvent` handling) and always see where the focus is: the focused element gets a **2.5 dp `primary` border, a tint and a slight scale-up**, both in light and dark themes. There is only one focused element at a time, each screen and bottom sheet receives initial focus, closing a sheet returns focus to the card that opened it, lists scroll to keep the focused item visible, and touching with a finger syncs focus with what you tapped.
+
+| Gamepad / keyboard | Action |
+|---|---|
+| D-pad / stick / arrow keys (`KEYCODE_DPAD_*`) | Move focus up / down / left / right |
+| A, Enter, D-pad center | Activate the focused element |
+| B, Esc, Back | Go back / close the sheet or dialog |
+| LB / RB (L1 / R1) | Previous / next tab |
+| Start | Open Settings (or return to Shelf if already in Settings) |
+
+Works on Shelf/grid, Library, Platforms, Downloads, Sync, Settings, the game detail sheet and dialogs (including folder pickers and menus).
+
+On desktop, keyboard navigation (Tab / arrow keys / Enter / Esc) uses the same visible focus ring on the rail, lists, cards and detail actions; **Esc** closes the game detail. Compose Desktop does not expose gamepad input without native dependencies, so desktop gamepad support is intentionally out of scope — no gamepad libraries were added, and Android remains the primary gamepad target.
+
+Both platforms share the same focus language in light and dark themes. You can reproduce the Android key flow with [`scripts/gamepad-smoke.sh`](scripts/gamepad-smoke.sh) (`adb shell input keyevent KEYCODE_*`).
+
 ### Sign-in, privacy & updates
 
 - **QR sign-in** using RomM's device authorization: enter your server URL, scan the QR with your phone (or open the approval page in a browser where you're already signed in to RomM), approve the device — done. No password and no API token to copy, and it keeps working behind Authentik/Authelia-style OAuth proxies. The token is bound to the device and can be revoked from RomM's connected devices; on Android it is stored in encrypted storage.

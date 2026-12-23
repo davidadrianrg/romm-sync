@@ -25,8 +25,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -43,6 +45,9 @@ import es.davidrg.atril.core.auth.QrLoginState
 import es.davidrg.atril.core.auth.QrMatrix
 import es.davidrg.atril.core.i18n.tr
 import es.davidrg.atril.ui.components.rememberWindowInfo
+import es.davidrg.atril.ui.focus.InitialFocusEffect
+import es.davidrg.atril.ui.focus.atrilFocusVisual
+import es.davidrg.atril.ui.focus.gamepadNavigation
 
 /** Siempre negro sobre blanco con zona de silencio, sea cual sea el tema. */
 @Composable
@@ -70,13 +75,18 @@ fun QrLoginDialog(
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
+    val cancelRequester = remember { FocusRequester() }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
-            modifier = Modifier.padding(horizontal = 24.dp).widthIn(max = 640.dp),
+            modifier = Modifier
+                .padding(horizontal = 24.dp)
+                .widthIn(max = 640.dp)
+                .gamepadNavigation(onBack = onClose),
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
+                InitialFocusEffect(cancelRequester, key = state)
                 Text(tr("romm.qr.title"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(14.dp))
                 val landscape = rememberWindowInfo().isLandscape
@@ -110,6 +120,10 @@ fun QrLoginDialog(
                                         )
                                     }
                                 },
+                                modifier = Modifier.atrilFocusVisual(
+                                    shape = RoundedCornerShape(50),
+                                    scale = 1.05f,
+                                ),
                             ) { Text(tr("romm.qr.open_browser")) }
                         }
                         QrLoginState.Idle, QrLoginState.Starting -> Column {
@@ -149,12 +163,25 @@ fun QrLoginDialog(
                 Spacer(Modifier.height(16.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     val retryable = state is QrLoginState.Denied || state is QrLoginState.Expired || state is QrLoginState.Failed
-                    OutlinedButton(onClick = onClose) {
+                    OutlinedButton(
+                        onClick = onClose,
+                        modifier = Modifier.atrilFocusVisual(
+                            shape = RoundedCornerShape(50),
+                            scale = 1.04f,
+                            focusRequester = cancelRequester,
+                        ),
+                    ) {
                         Text(if (state is QrLoginState.Success) tr("romm.qr.done") else tr("romm.qr.cancel"))
                     }
                     if (retryable) {
                         Spacer(Modifier.width(8.dp))
-                        Button(onClick = onRetry) { Text(tr("romm.qr.retry")) }
+                        Button(
+                            onClick = onRetry,
+                            modifier = Modifier.atrilFocusVisual(
+                                shape = RoundedCornerShape(50),
+                                scale = 1.04f,
+                            ),
+                        ) { Text(tr("romm.qr.retry")) }
                     }
                 }
             }

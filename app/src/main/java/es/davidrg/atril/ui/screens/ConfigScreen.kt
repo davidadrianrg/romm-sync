@@ -2,6 +2,7 @@
 
 package es.davidrg.atril.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -66,6 +67,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -79,6 +81,9 @@ import es.davidrg.atril.core.ui.ConfigCategory
 import es.davidrg.atril.data.update.UpdateCheckResult
 import es.davidrg.atril.data.update.UpdateDownloadState
 import es.davidrg.atril.ui.components.FolderPickerDialog
+import es.davidrg.atril.ui.focus.InitialFocusEffect
+import es.davidrg.atril.ui.focus.atrilFocusVisual
+import es.davidrg.atril.ui.focus.requestFocusWhenReady
 import es.davidrg.atril.ui.viewmodel.ConfigViewModel
 import es.davidrg.atril.ui.viewmodel.LibraryScanState
 import es.davidrg.atril.util.hasAllFilesAccess
@@ -120,6 +125,26 @@ fun ConfigScreen() {
     // ── Hub de Configuración: null = tarjetas, si no subpágina ──────────
     var page by rememberSaveable { mutableStateOf<String?>(null) }
     val currentCategory = page?.let { id -> ConfigCategory.entries.firstOrNull { it.id == id } }
+    var lastOpenedCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
+    val hubFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
+    val backFocusRequester = remember { FocusRequester() }
+
+    // B/Esc/Back en una subpágina vuelve al hub y recupera el foco en la
+    // tarjeta que la abrió; al entrar, el foco inicial cae en la primera
+    // tarjeta del hub o en el botón Volver de la subpágina.
+    BackHandler(enabled = page != null) { page = null }
+    LaunchedEffect(page) {
+        if (page == null) {
+            val targetId = lastOpenedCategoryId
+                ?: ConfigCategory.entries.firstOrNull { it.androidVisible }?.id
+            if (targetId != null) {
+                val requester = hubFocusRequesters.getOrPut(targetId) { FocusRequester() }
+                requestFocusWhenReady(requester)
+            }
+        } else {
+            requestFocusWhenReady(backFocusRequester)
+        }
+    }
 
     // Estados compartidos entre el resumen del hub y las subpáginas.
     var saveSyncEnabledLocal by remember { mutableStateOf<Boolean?>(null) }
@@ -142,6 +167,7 @@ fun ConfigScreen() {
     )
 
     fun open(category: ConfigCategory) {
+        lastOpenedCategoryId = category.id
         page = category.id
     }
 
@@ -179,7 +205,14 @@ fun ConfigScreen() {
                 },
                 navigationIcon = {
                     if (currentCategory != null) {
-                        IconButton(onClick = { page = null }) {
+                        IconButton(
+                            onClick = { page = null },
+                            modifier = Modifier.atrilFocusVisual(
+                                shape = CircleShape,
+                                scale = 1.10f,
+                                focusRequester = backFocusRequester,
+                            ),
+                        ) {
                             Icon(
                                 Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = tr("config.hub.back"),
@@ -233,6 +266,10 @@ fun ConfigScreen() {
                             Spacer(modifier = Modifier.height(12.dp))
                             FilledTonalButton(
                                 onClick = { es.davidrg.atril.util.requestAllFilesAccess(context) },
+                                modifier = Modifier.atrilFocusVisual(
+                                    shape = RoundedCornerShape(50),
+                                    scale = 1.04f,
+                                ),
                             ) {
                                 Text(tr("android.config.grant_permission"))
                             }
@@ -242,6 +279,9 @@ fun ConfigScreen() {
 
                 ConfigCategory.entries.filter { it.androidVisible }.forEach { category ->
                     ConfigHubCard(
+                        focusRequester = hubFocusRequesters.getOrPut(category.id) {
+                            FocusRequester()
+                        },
                         icon = when (category) {
                             ConfigCategory.CONNECTION -> Icons.Outlined.Dns
                             ConfigCategory.LIBRARY -> Icons.Outlined.Folder
@@ -317,7 +357,10 @@ fun ConfigScreen() {
                             Button(
                                 onClick = { showQrDialog = true; viewModel.startQrLogin(serverUrl) },
                                 enabled = serverUrl.isNotBlank(),
-                                modifier = Modifier.fillMaxWidth().height(48.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .atrilFocusVisual(shape = RoundedCornerShape(14.dp)),
                                 shape = RoundedCornerShape(14.dp),
                             ) {
                                 Icon(
@@ -353,7 +396,10 @@ fun ConfigScreen() {
                                 Spacer(modifier = Modifier.height(10.dp))
                                 androidx.compose.material3.OutlinedButton(
                                     onClick = { viewModel.disconnectRomM(); serverUrl = "" },
-                                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .atrilFocusVisual(shape = RoundedCornerShape(14.dp)),
                                     shape = RoundedCornerShape(14.dp),
                                     colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
                                         contentColor = MaterialTheme.colorScheme.error,
@@ -387,7 +433,9 @@ fun ConfigScreen() {
                             Spacer(modifier = Modifier.height(8.dp))
                             FilledTonalButton(
                                 onClick = { showRomsPicker = true },
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .atrilFocusVisual(shape = RoundedCornerShape(14.dp)),
                                 shape = RoundedCornerShape(14.dp),
                             ) {
                                 Icon(
@@ -421,6 +469,10 @@ fun ConfigScreen() {
                                 Switch(
                                     checked = settings.dualRomsPathsEnabled,
                                     onCheckedChange = { viewModel.setDualRomsPathsEnabled(it) },
+                                    modifier = Modifier.atrilFocusVisual(
+                                        shape = RoundedCornerShape(50),
+                                        scale = 1.08f,
+                                    ),
                                 )
                             }
 
@@ -438,7 +490,9 @@ fun ConfigScreen() {
                                 Spacer(modifier = Modifier.height(8.dp))
                                 FilledTonalButton(
                                     onClick = { showSecondaryRomsPicker = true },
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .atrilFocusVisual(shape = RoundedCornerShape(14.dp)),
                                     shape = RoundedCornerShape(14.dp),
                                 ) {
                                     Icon(
@@ -466,7 +520,9 @@ fun ConfigScreen() {
                             val isScanning = scanState is LibraryScanState.Scanning
                             FilledTonalButton(
                                 onClick = { viewModel.scanLibrary(serverUrl, settings.apiKey) },
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .atrilFocusVisual(shape = RoundedCornerShape(14.dp)),
                                 enabled = settings.isConfigured && !isScanning,
                                 shape = RoundedCornerShape(14.dp),
                             ) {
@@ -570,6 +626,10 @@ fun ConfigScreen() {
                                 Switch(
                                     checked = settings.wifiOnlyDownloads,
                                     onCheckedChange = { viewModel.setWifiOnlyDownloads(it) },
+                                    modifier = Modifier.atrilFocusVisual(
+                                        shape = RoundedCornerShape(50),
+                                        scale = 1.08f,
+                                    ),
                                 )
                             }
                         }
@@ -599,6 +659,10 @@ fun ConfigScreen() {
                                         saveSyncEnabledLocal = enabled
                                         viewModel.setSaveSyncEnabled(enabled)
                                     },
+                                    modifier = Modifier.atrilFocusVisual(
+                                        shape = RoundedCornerShape(50),
+                                        scale = 1.08f,
+                                    ),
                                 )
                             }
 
@@ -623,6 +687,10 @@ fun ConfigScreen() {
                                     Switch(
                                         checked = syncWifiOnly,
                                         onCheckedChange = { viewModel.setSyncConstraints(wifiOnly = it) },
+                                        modifier = Modifier.atrilFocusVisual(
+                                            shape = RoundedCornerShape(50),
+                                            scale = 1.08f,
+                                        ),
                                     )
                                 }
                                 Row(
@@ -641,6 +709,10 @@ fun ConfigScreen() {
                                     Switch(
                                         checked = syncChargingOnly,
                                         onCheckedChange = { viewModel.setSyncConstraints(chargingOnly = it) },
+                                        modifier = Modifier.atrilFocusVisual(
+                                            shape = RoundedCornerShape(50),
+                                            scale = 1.08f,
+                                        ),
                                     )
                                 }
 
@@ -657,6 +729,10 @@ fun ConfigScreen() {
                                         FilterChip(
                                             selected = conflictPolicy == p.id,
                                             onClick = { viewModel.setConflictPolicy(p.id) },
+                                            modifier = Modifier.atrilFocusVisual(
+                                                shape = RoundedCornerShape(50),
+                                                scale = 1.05f,
+                                            ),
                                             label = { Text(p.displayName, style = MaterialTheme.typography.labelSmall) },
                                         )
                                     }
@@ -673,6 +749,10 @@ fun ConfigScreen() {
                                         FilterChip(
                                             selected = backupKept == n,
                                             onClick = { viewModel.setBackupKept(n) },
+                                            modifier = Modifier.atrilFocusVisual(
+                                                shape = RoundedCornerShape(50),
+                                                scale = 1.05f,
+                                            ),
                                             label = { Text(n.toString(), style = MaterialTheme.typography.labelSmall) },
                                         )
                                     }
@@ -710,6 +790,10 @@ fun ConfigScreen() {
                                         esdeEnabledLocal = enabled
                                         viewModel.setEsdeExportEnabled(enabled)
                                     },
+                                    modifier = Modifier.atrilFocusVisual(
+                                        shape = RoundedCornerShape(50),
+                                        scale = 1.08f,
+                                    ),
                                 )
                             }
                             if (esdeEnabledLocal ?: esdeEnabled) {
@@ -726,7 +810,9 @@ fun ConfigScreen() {
                                 Spacer(modifier = Modifier.height(8.dp))
                                 FilledTonalButton(
                                     onClick = { showEsdePicker = true },
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .atrilFocusVisual(shape = RoundedCornerShape(14.dp)),
                                     shape = RoundedCornerShape(14.dp),
                                 ) {
                                     Icon(
@@ -761,6 +847,10 @@ fun ConfigScreen() {
                                     FilterChip(
                                         selected = languageTag == tag,
                                         onClick = { viewModel.setLanguage(tag) },
+                                        modifier = Modifier.atrilFocusVisual(
+                                            shape = RoundedCornerShape(50),
+                                            scale = 1.05f,
+                                        ),
                                         label = { Text(label, style = MaterialTheme.typography.labelMedium) },
                                     )
                                 }
@@ -788,7 +878,9 @@ fun ConfigScreen() {
 
                             FilledTonalButton(
                                 onClick = { viewModel.checkForUpdates() },
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .atrilFocusVisual(shape = RoundedCornerShape(14.dp)),
                                 enabled = !isChecking,
                                 shape = RoundedCornerShape(14.dp),
                             ) {
@@ -826,7 +918,13 @@ fun ConfigScreen() {
 
                                     if (r.releaseNotes.isNotBlank()) {
                                         var showNotes by remember { mutableStateOf(false) }
-                                        TextButton(onClick = { showNotes = !showNotes }) {
+                                        TextButton(
+                                            onClick = { showNotes = !showNotes },
+                                            modifier = Modifier.atrilFocusVisual(
+                                                shape = RoundedCornerShape(50),
+                                                scale = 1.05f,
+                                            ),
+                                        ) {
                                             Text(if (showNotes) tr("settings.updates.hide_notes") else tr("settings.updates.show_notes"))
                                         }
                                         if (showNotes) {
@@ -857,11 +955,19 @@ fun ConfigScreen() {
                                         )
                                         FilledTonalButton(
                                             onClick = { viewModel.recheckSkippedVersion() },
-                                            modifier = Modifier.fillMaxWidth(),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .atrilFocusVisual(shape = RoundedCornerShape(14.dp)),
                                             shape = RoundedCornerShape(14.dp),
                                         ) { Text(tr("android.config.reoffer_version")) }
                                     } else {
-                                        TextButton(onClick = { viewModel.skipCurrentVersion() }) {
+                                        TextButton(
+                                            onClick = { viewModel.skipCurrentVersion() },
+                                            modifier = Modifier.atrilFocusVisual(
+                                                shape = RoundedCornerShape(50),
+                                                scale = 1.05f,
+                                            ),
+                                        ) {
                                             Text(tr("settings.updates.skip_version"))
                                         }
                                     }
@@ -883,7 +989,9 @@ fun ConfigScreen() {
                                         is UpdateDownloadState.ReadyToInstall -> {
                                             Button(
                                                 onClick = { viewModel.installUpdate() },
-                                                modifier = Modifier.fillMaxWidth(),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .atrilFocusVisual(shape = RoundedCornerShape(14.dp)),
                                                 shape = RoundedCornerShape(14.dp),
                                             ) {
                                                 Icon(
@@ -912,7 +1020,9 @@ fun ConfigScreen() {
                                             Spacer(modifier = Modifier.height(4.dp))
                                             FilledTonalButton(
                                                 onClick = { viewModel.downloadUpdate() },
-                                                modifier = Modifier.fillMaxWidth(),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .atrilFocusVisual(shape = RoundedCornerShape(14.dp)),
                                                 shape = RoundedCornerShape(14.dp),
                                             ) {
                                                 Text(tr("android.config.update_retry_download"))
@@ -921,7 +1031,9 @@ fun ConfigScreen() {
                                         UpdateDownloadState.Idle -> {
                                             FilledTonalButton(
                                                 onClick = { viewModel.downloadUpdate() },
-                                                modifier = Modifier.fillMaxWidth(),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .atrilFocusVisual(shape = RoundedCornerShape(14.dp)),
                                                 shape = RoundedCornerShape(14.dp),
                                             ) {
                                                 Icon(
@@ -1029,6 +1141,7 @@ fun ConfigScreen() {
 /** Tarjeta del hub de Configuración (estilo uniSave): icono, título, resumen y estado actual. */
 @Composable
 private fun ConfigHubCard(
+    focusRequester: FocusRequester?,
     icon: ImageVector,
     title: String,
     subtitle: String,
@@ -1037,7 +1150,10 @@ private fun ConfigHubCard(
     onClick: () -> Unit,
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier
+            .fillMaxWidth()
+            .atrilFocusVisual(shape = RoundedCornerShape(20.dp), focusRequester = focusRequester)
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {

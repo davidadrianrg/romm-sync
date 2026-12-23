@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import es.davidrg.atril.desktop.desktopFocusVisual
 import java.io.File
 import javax.swing.JFileChooser
 
@@ -130,7 +131,10 @@ fun SettingsHubCard(
     onClick: () -> Unit,
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier
+            .fillMaxWidth()
+            .desktopFocusVisual(shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
     ) {
