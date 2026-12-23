@@ -142,7 +142,7 @@ chmod +x Atril-v*-linux-x86_64.AppImage
 The AppImage bundles the Java runtime (~70 MB), so there is nothing else to install. If FUSE is not available on your system, run it with `APPIMAGE_EXTRACT_AND_RUN=1 ./Atril-...AppImage`.
 
 
-> **Upgrading from RomM Sync?** The Android package id changed from `es.davidrg.rommsync` to `es.davidrg.atril`, so Android treats Atril as a new app and it will not install over the old RomM Sync build. Uninstall RomM Sync, install Atril and connect your server again (QR sign-in takes a few seconds). Data stored inside the old app (settings, download history, local backup metadata) starts fresh; your ROMs and saves on disk and on the RomM server are untouched.
+> **Upgrading from RomM Sync?** The Android package id changed from `es.davidrg.rommsync` to `es.davidadrianrg.atril`, so Android treats Atril as a new app and it will not install over the old RomM Sync build. Uninstall RomM Sync, install Atril and connect your server again (QR sign-in takes a few seconds). Data stored inside the old app (settings, download history, local backup metadata) starts fresh; your ROMs and saves on disk and on the RomM server are untouched.
 
 ### 2. Connect your server
 
@@ -200,7 +200,7 @@ Run the test suite with:
 Monorepo with three Gradle modules; all business logic lives in `core` and is shared by Android and desktop:
 
 ```
-core/src/main/kotlin/es/davidrg/atril/core/   # Pure JVM — shared Android + desktop
+core/src/main/kotlin/es/davidadrianrg/atril/core/   # Pure JVM — shared Android + desktop
 ├── auth/          # RomM device authorization + QR encoding (ZXing)
 ├── remote/        # Retrofit + OkHttp: RomM API, Device Sync Protocol, ROM browsing
 ├── sync/          # SyncEngine, conflict policies, per-emulator save handlers, backups
@@ -210,13 +210,13 @@ core/src/main/kotlin/es/davidrg/atril/core/   # Pure JVM — shared Android + de
 ├── i18n/          # English / Spanish strings
 └── util/
 
-app/src/main/java/es/davidrg/atril/           # Android — Jetpack Compose (Material 3)
+app/src/main/java/es/davidadrianrg/atril/           # Android — Jetpack Compose (Material 3)
 ├── data/          # Room, DataStore + encrypted preferences, repositories, workers
 ├── download/      # WorkManager download orchestration
 ├── ui/            # Screens, dialogs, view models
 └── util/
 
-desktop/src/main/kotlin/es/davidrg/atril/desktop/   # Linux — Compose Desktop
+desktop/src/main/kotlin/es/davidadrianrg/atril/desktop/   # Linux — Compose Desktop
 ├── DesktopUi.kt, GameDetail.kt, QrLoginDialog.kt      # UI
 ├── DesktopAppState.kt, DesktopSyncCoordinator.kt      # State + sync adapter
 ├── DownloadEngine.kt, DesktopLibrary.kt, DesktopConfig.kt

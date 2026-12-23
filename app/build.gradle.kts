@@ -27,11 +27,11 @@ val ksProps: Map<String, String> = if (hasKeystore) {
 } else emptyMap()
 
 android {
-    namespace = "es.davidrg.atril"
+    namespace = "es.davidadrianrg.atril"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "es.davidrg.atril"
+        applicationId = "es.davidadrianrg.atril"
         minSdk = 26
         targetSdk = 35
         versionCode = 90
