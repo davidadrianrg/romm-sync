@@ -30,7 +30,7 @@ dependencies {
 
 compose.desktop {
     application {
-        mainClass = "es.davidrg.rommsync.desktop.MainKt"
+        mainClass = "es.davidadrianrg.atril.desktop.MainKt"
 
         // ProGuard rompe con las reglas por defecto sobre el uber-jar; el jar
         // va embebido en el AppImage así que el minificado no aporta nada.
@@ -39,7 +39,7 @@ compose.desktop {
         }
 
         nativeDistributions {
-            packageName = "romm-sync"
+            packageName = "atril"
             description = "Sincroniza ROMs y saves con tu servidor RomM"
             vendor = "davidrg"
             copyright = "© 2026 David RG"
@@ -50,7 +50,7 @@ compose.desktop {
 
             // x86_64 y aarch64: ambos en la misma distribución
             linux {
-                iconFile = rootProject.file("desktop/packaging/romm-sync.png")
+                iconFile = rootProject.file("desktop/packaging/atril.png")
             }
         }
     }

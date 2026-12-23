@@ -1,14 +1,14 @@
 <div align="center">
 
-<img src="docs/screenshots/icon.png" width="116" alt="RomM Sync icon">
+<img src="docs/screenshots/icon.png" width="116" alt="Atril icon">
 
-# RomM Sync
+# Atril
 
 **Your RomM library and your save files, on every screen you play on.**
 
 Android handhelds, Steam Deck and desktop Linux — one library, one set of saves, no manual copying.
 
-[![Latest release](https://img.shields.io/github/v/release/davidadrianrg/romm-sync?style=flat-square&label=latest%20release)](https://github.com/davidadrianrg/romm-sync/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/davidadrianrg/atril?style=flat-square&label=latest%20release)](https://github.com/davidadrianrg/atril/releases/latest)
 ![Platforms](https://img.shields.io/badge/platforms-Android%208%2B%20%7C%20Linux%20x86__64%20%2B%20aarch64-2ea44f?style=flat-square)
 ![Kotlin](https://img.shields.io/badge/Kotlin%20multiplatform-Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
@@ -19,16 +19,16 @@ Android handhelds, Steam Deck and desktop Linux — one library, one set of save
 
 ---
 
-**RomM Sync** is a free, open-source client for [RomM](https://github.com/rommapp/romm) that does three jobs properly:
+**Atril** is a free, open-source client for [RomM](https://github.com/rommapp/romm) that does three jobs properly:
 
 - **Download your ROMs** straight into the folder structure your emulators and frontends expect — with a queue, resume, hash checks and Wi‑Fi-only mode.
-- **Keep your saves in sync** between your handheld, your PC and your RomM server using RomM's Device Sync Protocol — with real conflict handling, versioned backups and one-tap restore.
-- **Tidy up your frontend** by exporting ES-DE gamelists or RetroHRAI media from the same library.
+- **Keep your saves in sync** (opt-in, off by default) between your handheld, your PC and your RomM server using RomM's Device Sync Protocol — with real conflict handling, versioned backups and one-tap restore.
+- **Tidy up your frontend** (optional) by exporting ES-DE gamelists and media from the same library.
 
 It runs natively on **Android** (phone or handheld) and on **Linux** (x86_64 and aarch64 AppImage with the Java runtime bundled). Both apps share the same Kotlin core, so library, downloads and save sync behave identically everywhere.
 
 <p align="center">
-  <img src="docs/screenshots/desktop-platforms.png" alt="RomM Sync for Linux — platforms dashboard" width="860">
+  <img src="docs/screenshots/desktop-platforms.png" alt="Atril for Linux — platforms dashboard" width="860">
 </p>
 
 <p align="center">
@@ -72,8 +72,7 @@ It runs natively on **Android** (phone or handheld) and on **Linux** (x86_64 and
 
 ### Frontends & metadata
 
-- **ES-DE**: generates `gamelist.xml` files with a non-destructive merge, so your manual edits survive.
-- **RetroHRAI**: copies covers, fanart, logos and screenshots into the expected media tree.
+- **ES-DE** (optional, off by default): generates `gamelist.xml` files with a non-destructive merge, so your manual edits survive. Turn on **Use ES-DE** in Settings to reveal the data folder and enable the export of gamelists and downloaded media.
 - Platform names, folder layouts and extensions follow the conventions of ES-DE and the emulators, so downloads land where your frontend already looks.
 
 ### Desktop app
@@ -81,6 +80,24 @@ It runs natively on **Android** (phone or handheld) and on **Linux** (x86_64 and
 - Platforms dashboard with ROM counts, visibility toggles and per-platform settings.
 - Library, Shelf, Downloads, Saves and Settings — same engine as Android, including conflict resolution, backups and ES-DE export.
 - Update check against GitHub Releases.
+
+### Gamepad & keyboard control
+
+On Android you can drive the whole app with a gamepad or keyboard (no extra libraries — native `KeyEvent` handling) and always see where the focus is: the focused element gets a **2.5 dp `primary` border, a tint and a slight scale-up**, both in light and dark themes. There is only one focused element at a time, each screen and bottom sheet receives initial focus, closing a sheet returns focus to the card that opened it, lists scroll to keep the focused item visible, and touching with a finger syncs focus with what you tapped.
+
+| Gamepad / keyboard | Action |
+|---|---|
+| D-pad / stick / arrow keys (`KEYCODE_DPAD_*`) | Move focus up / down / left / right |
+| A, Enter, D-pad center | Activate the focused element |
+| B, Esc, Back | Go back / close the sheet or dialog |
+| LB / RB (L1 / R1) | Previous / next tab |
+| Start | Open Settings (or return to Shelf if already in Settings) |
+
+Works on Shelf/grid, Library, Platforms, Downloads, Sync, Settings, the game detail sheet and dialogs (including folder pickers and menus).
+
+On desktop, keyboard navigation (Tab / arrow keys / Enter / Esc) uses the same visible focus ring on the rail, lists, cards and detail actions; **Esc** closes the game detail. Compose Desktop does not expose gamepad input without native dependencies, so desktop gamepad support is intentionally out of scope — no gamepad libraries were added, and Android remains the primary gamepad target.
+
+Both platforms share the same focus language in light and dark themes. You can reproduce the Android key flow with [`scripts/gamepad-smoke.sh`](scripts/gamepad-smoke.sh) (`adb shell input keyevent KEYCODE_*`).
 
 ### Sign-in, privacy & updates
 
@@ -111,18 +128,21 @@ It runs natively on **Android** (phone or handheld) and on **Linux** (x86_64 and
 
 ### 1. Install
 
-| Platform | Download from [Releases](https://github.com/davidadrianrg/romm-sync/releases/latest) | Notes |
+| Platform | Download from [Releases](https://github.com/davidadrianrg/atril/releases/latest) | Notes |
 |---|---|---|
-| **Android** | `RomM-Sync-vX.Y.Z-android.apk` | Android 8.0 or newer. Allow "Install unknown apps" once if you want in-app updates. |
-| **Linux x86_64** | `RomM-Sync-vX.Y.Z-linux-x86_64.AppImage` | SteamOS, Steam Deck, most PCs |
-| **Linux aarch64** | `RomM-Sync-vX.Y.Z-linux-aarch64.AppImage` | Raspberry Pi 5, ARM handhelds |
+| **Android** | `Atril-vX.Y.Z-android.apk` | Android 8.0 or newer. Allow "Install unknown apps" once if you want in-app updates. |
+| **Linux x86_64** | `Atril-vX.Y.Z-linux-x86_64.AppImage` | SteamOS, Steam Deck, most PCs |
+| **Linux aarch64** | `Atril-vX.Y.Z-linux-aarch64.AppImage` | Raspberry Pi 5, ARM handhelds |
 
 ```bash
-chmod +x RomM-Sync-v*-linux-x86_64.AppImage
-./RomM-Sync-v*-linux-x86_64.AppImage
+chmod +x Atril-v*-linux-x86_64.AppImage
+./Atril-v*-linux-x86_64.AppImage
 ```
 
-The AppImage bundles the Java runtime (~70 MB), so there is nothing else to install. If FUSE is not available on your system, run it with `APPIMAGE_EXTRACT_AND_RUN=1 ./RomM-Sync-...AppImage`.
+The AppImage bundles the Java runtime (~70 MB), so there is nothing else to install. If FUSE is not available on your system, run it with `APPIMAGE_EXTRACT_AND_RUN=1 ./Atril-...AppImage`.
+
+
+> **Upgrading from RomM Sync?** The Android package id changed from `es.davidrg.rommsync` to `es.davidadrianrg.atril`, so Android treats Atril as a new app and it will not install over the old RomM Sync build. Uninstall RomM Sync, install Atril and connect your server again (QR sign-in takes a few seconds). Data stored inside the old app (settings, download history, local backup metadata) starts fresh; your ROMs and saves on disk and on the RomM server are untouched.
 
 ### 2. Connect your server
 
@@ -136,7 +156,7 @@ The AppImage bundles the Java runtime (~70 MB), so there is nothing else to inst
 <details>
 <summary><b>Why QR sign-in instead of a password or API token?</b></summary>
 
-RomM Sync uses RomM's device authorization flow: you approve the device from an already signed-in RomM web session. The app never sees your password and no token has to be copied by hand, so it keeps working behind OAuth/OIDC proxies (Authentik, Authelia…) where non-web clients usually break on redirects and CSRF tokens. The issued token is bound to a device and can be revoked from RomM's connected devices.
+Atril uses RomM's device authorization flow: you approve the device from an already signed-in RomM web session. The app never sees your password and no token has to be copied by hand, so it keeps working behind OAuth/OIDC proxies (Authentik, Authelia…) where non-web clients usually break on redirects and CSRF tokens. The issued token is bound to a device and can be revoked from RomM's connected devices.
 </details>
 
 <details>
@@ -154,8 +174,8 @@ RomM Sync uses RomM's device authorization flow: you approve the device from an 
 ## Build from source
 
 ```bash
-git clone https://github.com/davidadrianrg/romm-sync.git
-cd romm-sync
+git clone https://github.com/davidadrianrg/atril.git
+cd atril
 ./gradlew :app:assembleDebug                              # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew :desktop:packageReleaseUberJarForCurrentOS     # desktop/build/compose/jars/
 ```
@@ -180,7 +200,7 @@ Run the test suite with:
 Monorepo with three Gradle modules; all business logic lives in `core` and is shared by Android and desktop:
 
 ```
-core/src/main/kotlin/es/davidrg/rommsync/core/   # Pure JVM — shared Android + desktop
+core/src/main/kotlin/es/davidadrianrg/atril/core/   # Pure JVM — shared Android + desktop
 ├── auth/          # RomM device authorization + QR encoding (ZXing)
 ├── remote/        # Retrofit + OkHttp: RomM API, Device Sync Protocol, ROM browsing
 ├── sync/          # SyncEngine, conflict policies, per-emulator save handlers, backups
@@ -190,13 +210,13 @@ core/src/main/kotlin/es/davidrg/rommsync/core/   # Pure JVM — shared Android +
 ├── i18n/          # English / Spanish strings
 └── util/
 
-app/src/main/java/es/davidrg/rommsync/           # Android — Jetpack Compose (Material 3)
+app/src/main/java/es/davidadrianrg/atril/           # Android — Jetpack Compose (Material 3)
 ├── data/          # Room, DataStore + encrypted preferences, repositories, workers
 ├── download/      # WorkManager download orchestration
 ├── ui/            # Screens, dialogs, view models
 └── util/
 
-desktop/src/main/kotlin/es/davidrg/rommsync/desktop/   # Linux — Compose Desktop
+desktop/src/main/kotlin/es/davidadrianrg/atril/desktop/   # Linux — Compose Desktop
 ├── DesktopUi.kt, GameDetail.kt, QrLoginDialog.kt      # UI
 ├── DesktopAppState.kt, DesktopSyncCoordinator.kt      # State + sync adapter
 ├── DownloadEngine.kt, DesktopLibrary.kt, DesktopConfig.kt
@@ -218,8 +238,8 @@ Every push to `master` runs two GitHub Actions workflows: one builds the signed 
 2. Make sure `./gradlew :core:test :desktop:test testDebugUnitTest` is green.
 3. Open a PR to `master` — CI must pass.
 
-Bugs, ideas and PRs are welcome in [Issues](https://github.com/davidadrianrg/romm-sync/issues).
+Bugs, ideas and PRs are welcome in [Issues](https://github.com/davidadrianrg/atril/issues).
 
 ## License
 
-MIT. RomM Sync is an unofficial client and is not affiliated with the RomM project.
+MIT. Atril is an unofficial client and is not affiliated with the RomM project.
