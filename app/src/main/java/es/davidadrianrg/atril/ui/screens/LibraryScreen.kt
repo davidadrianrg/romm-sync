@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -69,7 +71,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -502,36 +503,40 @@ fun LibraryScreen() {
             // en ocultarse (y siempre accesible tras expandir).
             es.davidadrianrg.atril.ui.components.CollapsingHeader(state = headerState) {
                 Column {
-            // ── Fila 1: selector de plataforma + acciones ────────────────
+            // ── Fila 1: plataforma + búsqueda + descargar faltantes ─────
+            // Cabecera compacta: el selector de plataforma es un chip con
+            // chevron (se ve que despliega), el buscador ocupa el resto de la
+            // fila y el botón de faltantes la cierra. Ahorra una fila entera
+            // de campos apilados y deja más altura útil a la rejilla.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = if (compact) 4.dp else 6.dp),
+                    .padding(top = if (compact) 2.dp else 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ExposedDropdownMenuBox(
                     expanded = platformMenuExpanded,
                     onExpandedChange = { platformMenuExpanded = it },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.widthIn(min = 128.dp, max = 220.dp),
                 ) {
-                    OutlinedTextField(
-                        value = platforms.find { it.id == selectedPlatformId }?.name
-                            ?: tr("android.library.select_platform"),
-                        onValueChange = {},
-                        readOnly = true,
-                        textStyle = MaterialTheme.typography.bodyMedium,
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(platformMenuExpanded) },
-                        singleLine = true,
-                        shape = fieldShape,
+                    val selectorShape = RoundedCornerShape(50)
+                    Surface(
+                        shape = selectorShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                        ),
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(if (compact) 46.dp else 56.dp)
+                            .height(if (compact) 50.dp else 56.dp)
                             .atrilFocusVisual(
-                                shape = fieldShape,
+                                shape = selectorShape,
                                 scale = 1.02f,
                                 focusRequester = platformSelectorRequester,
                             )
+                            .focusable()
                             .menuAnchor()
                             .onPreviewKeyEvent { event ->
                                 val code = event.nativeKeyEvent.keyCode
@@ -547,7 +552,35 @@ fun LibraryScreen() {
                                     false
                                 }
                             },
-                    )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(
+                                start = if (compact) 12.dp else 14.dp,
+                                end = 8.dp,
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = platforms.find { it.id == selectedPlatformId }?.name
+                                    ?: tr("android.library.select_platform"),
+                                style = if (compact) MaterialTheme.typography.labelMedium
+                                        else MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            Icon(
+                                imageVector = if (platformMenuExpanded) Icons.Filled.ExpandLess
+                                        else Icons.Filled.ExpandMore,
+                                contentDescription = tr("android.library.select_platform"),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .padding(start = 4.dp)
+                                    .size(20.dp),
+                            )
+                        }
+                    }
                     ExposedDropdownMenu(
                         expanded = platformMenuExpanded,
                         onDismissRequest = { platformMenuExpanded = false },
@@ -569,11 +602,56 @@ fun LibraryScreen() {
                         }
                     }
                 }
+
+                // Búsqueda: ocupa el resto de la fila.
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = {
+                        Text(
+                            text = if (compact) tr("library.search_placeholder")
+                                    else tr("android.library.search_all_placeholder"),
+                            style = if (compact) MaterialTheme.typography.bodySmall
+                                    else MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Filled.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    trailingIcon = if (searchQuery.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = tr("library.clear_search"),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    singleLine = true,
+                    shape = fieldShape,
+                    textStyle = if (compact) MaterialTheme.typography.bodySmall
+                            else MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(if (compact) 50.dp else 56.dp)
+                        .atrilFocusVisual(shape = fieldShape, scale = 1.02f),
+                )
+
                 // Descargar faltantes (batch)
                 if (selectedPlatformId != null && missingRoms.isNotEmpty()) {
                     FilledTonalIconButton(
                         onClick = { showBatchDialog = true },
-                        size = if (compact) 46.dp else 52.dp,
+                        size = if (compact) 50.dp else 56.dp,
                         badge = "${missingRoms.size}",
                     ) {
                         Icon(
@@ -585,27 +663,11 @@ fun LibraryScreen() {
                 }
             }
 
-            // ── Fila 2: búsqueda ─────────────────────────────────────────
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text(tr("android.library.search_all_placeholder")) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                singleLine = true,
-                shape = fieldShape,
-                textStyle = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp)
-                    .height(if (compact) 46.dp else 56.dp)
-                    .atrilFocusVisual(shape = fieldShape, scale = 1.02f),
-            )
-
-            // ── Fila 3: filtros + orden + región + aleatorio ────────────
+            // ── Fila 2: filtros + orden + región + aleatorio ────────────
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp),
+                    .padding(top = 6.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

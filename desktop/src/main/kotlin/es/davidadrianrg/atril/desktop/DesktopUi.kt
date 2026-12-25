@@ -1,6 +1,8 @@
 package es.davidadrianrg.atril.desktop
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -87,7 +89,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -187,17 +192,12 @@ private fun AppNavigationRail(state: DesktopAppState, section: Section) {
         header = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(12.dp))
-                Box(
-                    Modifier.size(44.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        AppIcons.Gamepad,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
+                Image(
+                    painter = painterResource("atril-icon.png"),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(44.dp).clip(CircleShape),
+                )
                 Spacer(Modifier.height(6.dp))
                 Text(
                     "Atril",
@@ -556,39 +556,88 @@ fun LibraryScreen(state: DesktopAppState) {
     val missingCount = remember(roms, version) { state.missingGames().size }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        // Fila 1: título + selector de plataforma + refrescar + lote
+        // Fila 1: título + selector de plataforma + búsqueda + acciones.
+        // Misma cabecera compacta que Android: un solo renglón con el chip
+        // de plataforma (se abre como desplegable), el buscador ocupando el
+        // resto y las acciones al final; los filtros quedan en su propia fila.
         var platMenu by remember { mutableStateOf(false) }
         val selSlug by state.selectedPlatformSlug.collectAsState()
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(tr("nav.library"), style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.width(12.dp))
             Box {
-                OutlinedButton(onClick = { platMenu = true }) {
-                    Text(visiblePlatformsLabel(state, selSlug))
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                    ),
+                    modifier = Modifier
+                        .height(56.dp)
+                        .desktopFocusVisual(shape = RoundedCornerShape(50), scale = 1.02f)
+                        .clickable { platMenu = true },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            visiblePlatformsLabel(state, selSlug),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
                 DropdownMenu(expanded = platMenu, onDismissRequest = { platMenu = false }) {
                     DropdownMenuItem(
                         text = { Text(tr("library.all_platforms")) },
-                        onClick = { state.selectPlatformBySlug(null); platMenu = false },
+                        onClick = {
+                            state.selectPlatformBySlug(null)
+                            state.setSearch("")
+                            platMenu = false
+                        },
                     )
                     state.visiblePlatforms().forEach { p ->
                         DropdownMenuItem(
                             text = { Text("${p.displayName ?: p.name} (${p.romCount})") },
-                            onClick = { state.selectPlatformBySlug(p.slug); platMenu = false },
+                            onClick = {
+                                state.selectPlatformBySlug(p.slug)
+                                state.setSearch("")
+                                platMenu = false
+                            },
                         )
                     }
                 }
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(10.dp))
+            OutlinedTextField(
+                value = search,
+                onValueChange = state::setSearch,
+                placeholder = { Text(tr("library.search_placeholder")) },
+                leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (search.isNotBlank()) {
+                        IconButton(onClick = { state.setSearch("") }) {
+                            Icon(AppIcons.Close, contentDescription = tr("library.clear_search"))
+                        }
+                    }
+                },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(6.dp))
             IconButton(onClick = state::refreshCurrentView, enabled = connected) {
                 Icon(AppIcons.Refresh, contentDescription = tr("library.refresh"))
             }
-            Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = { showUploadGame = true }, enabled = connected) {
-                Text(tr("library.upload.title"))
+            IconButton(onClick = { showUploadGame = true }, enabled = connected) {
+                Icon(AppIcons.Upload, contentDescription = tr("library.upload.title"))
             }
-            Spacer(Modifier.weight(1f))
             if (missingCount > 0) {
+                Spacer(Modifier.width(6.dp))
                 FilledTonalButton(onClick = { showBatchDialog = true }) {
                     Icon(AppIcons.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
@@ -596,24 +645,6 @@ fun LibraryScreen(state: DesktopAppState) {
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
-
-        // Fila 2: búsqueda
-        OutlinedTextField(
-            value = search,
-            onValueChange = state::setSearch,
-            placeholder = { Text(tr("library.search_placeholder")) },
-            leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
-            trailingIcon = {
-                if (search.isNotBlank()) {
-                    IconButton(onClick = { state.setSearch("") }) {
-                        Icon(AppIcons.Close, contentDescription = tr("library.clear_search"))
-                    }
-                }
-            },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
         Spacer(Modifier.height(10.dp))
 
         // Fila 3: filtros + orden + región + aleatorio
